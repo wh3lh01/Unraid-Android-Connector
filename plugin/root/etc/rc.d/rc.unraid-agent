@@ -100,7 +100,7 @@ start() {
     return 1
   fi
   mkdir -p "$STATE"
-  mkdir -p -m 0700 "$RUN"
+  mkdir -p "$RUN" && chmod 0700 "$RUN"
   log "starting"
   setsid "$0" supervise </dev/null >/dev/null 2>&1 &
   echo $! >"$SUPERVISOR"
