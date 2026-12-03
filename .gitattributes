@@ -1,0 +1,3 @@
+# LF everywhere, also on Windows: the agent's test fixtures and the
+# Unraid service script expect it.
+* text=auto eol=lf
