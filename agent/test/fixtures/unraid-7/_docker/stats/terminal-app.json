@@ -1,0 +1,11 @@
+{
+  "read": "2026-12-02T10:00:00.000000000Z",
+  "cpu_stats": {
+    "cpu_usage": { "total_usage": 2000000000 },
+    "system_cpu_usage": 1000000000000,
+    "online_cpus": 8
+  },
+  "memory_stats": { "usage": 104857600, "limit": 135000000000, "stats": { "inactive_file": 4857600 } },
+  "networks": { "eth0": { "rx_bytes": 0, "tx_bytes": 0 } },
+  "_perCall": { "cpuNs": 80000000, "systemNs": 16000000000 }
+}

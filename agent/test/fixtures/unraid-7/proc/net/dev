@@ -1,0 +1,9 @@
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo: 98765432  123456    0    0    0     0          0         0 98765432  123456    0    0    0     0       0          0
+  eth0: 912345678901 701234567    0   12    0     0          0    123456 456789012345 401234567    0    0    0     0       0          0
+   br0: 812345678901 601234567    0    0    0     0          0    120000 356789012345 301234567    0    0    0     0       0          0
+docker0: 1234567  12345    0    0    0     0          0         0  7654321   23456    0    0    0     0       0          0
+vethab12cd3: 1234567  12345    0    0    0     0          0         0  7654321   23456    0    0    0     0       0          0
+ vnet0: 2345678  23456    0    0    0     0          0         0  8765432   34567    0    0    0     0       0          0
+tailscale0: 3456789  34567    0    0    0     0          0         0  9876543   45678    0    0    0     0       0          0

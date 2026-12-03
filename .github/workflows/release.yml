@@ -1,0 +1,101 @@
+name: Release
+
+# Push a tag such as v0.7.0. Nothing is published unless every check passes.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: checks
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - name: Version
+        id: version
+        run: |
+          version="${TAG#v}"
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "Bad tag $TAG"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # Android needs a number that grows with every release.
+          echo "build=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Plugin
+        run: |
+          (cd agent && npm ci && npm run build)
+          node tools/build-plugin.mjs \
+            --agent-version "${{ steps.version.outputs.version }}" \
+            --base-url "https://github.com/$REPO/releases/download/$TAG" \
+            --plugin-url "https://github.com/$REPO/releases/latest/download/unraid-agent.plg" \
+            --support-url "https://github.com/$REPO/issues" \
+            --out dist-plugin
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not set. Without one fixed key, phones cannot update the app."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > app/android/key.properties
+      - name: APK
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build apk --release \
+            --build-name "${{ steps.version.outputs.version }}" \
+            --build-number "${{ steps.version.outputs.build }}"
+          cp build/app/outputs/flutter-apk/app-release.apk "../dist-plugin/unraid-app-${{ steps.version.outputs.version }}.apk"
+      - name: Forget the key
+        if: always()
+        run: rm -f app/android/key.properties "$RUNNER_TEMP/release.jks"
+
+      - name: Checksums
+        working-directory: dist-plugin
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Installed plugins look for updates at releases/latest, which skips
+          # pre-releases: only a tag like v0.8.0-rc.1 is held back from them.
+          prerelease=""
+          [[ $TAG == *-* ]] && prerelease="--prerelease"
+          gh release create "$TAG" dist-plugin/* \
+            --title "$TAG" --generate-notes $prerelease

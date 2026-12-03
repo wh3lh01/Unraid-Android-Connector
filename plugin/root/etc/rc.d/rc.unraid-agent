@@ -1,0 +1,138 @@
+#!/bin/bash
+# Starts, stops and supervises the Unraid agent.
+# Settings live in /boot/config/plugins/unraid-agent/unraid-agent.cfg and are
+# read as data, never sourced: the flash drive is not trusted to run code.
+
+NAME=unraid-agent
+APP=/usr/local/$NAME
+STATE=/boot/config/plugins/$NAME
+CFG=$STATE/$NAME.cfg
+RUN=/var/run/$NAME
+LOG=/var/log/$NAME.log
+NODE=/usr/local/bin/node
+SUPERVISOR=$RUN/supervisor.pid
+MIN_NODE=22.18.0
+MAX_LOG_BYTES=1048576
+
+log() { echo "$(date '+%F %T') $*" >>"$LOG"; }
+
+# key="value" lines only; anything else in the file is ignored.
+setting() {
+  sed -n "s/^$1=\"\([^\"]*\)\"\$/\1/p" "$CFG" 2>/dev/null | tail -n 1
+}
+
+port() {
+  local value
+  value=$(setting PORT)
+  if [[ $value =~ ^[0-9]{4,5}$ ]] && ((value >= 1024 && value <= 65535)); then
+    echo "$value"
+  else
+    echo 8750
+  fi
+}
+
+# The address phones reach: the main interface unless the settings name one.
+host() {
+  local value dev
+  value=$(setting HOST)
+  if [[ $value =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+    echo "$value"
+    return
+  fi
+  for dev in br0 bond0 eth0; do
+    value=$(ip -4 -o addr show dev "$dev" 2>/dev/null | awk '{split($4, a, "/"); print a[1]; exit}')
+    [[ -n $value ]] && { echo "$value"; return; }
+  done
+  ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}'
+}
+
+node_ok() {
+  [[ -x $NODE ]] || return 1
+  "$NODE" -e "
+    const [a, b, c] = process.versions.node.split('.').map(Number);
+    const [x, y, z] = '$MIN_NODE'.split('.').map(Number);
+    process.exit(a !== x ? (a > x ? 0 : 1) : b !== y ? (b > y ? 0 : 1) : c >= z ? 0 : 1);
+  "
+}
+
+running() {
+  [[ -f $SUPERVISOR ]] && kill -0 "$(cat "$SUPERVISOR")" 2>/dev/null
+}
+
+# Restarts the agent when it exits, as when the network is not up yet at boot.
+supervise() {
+  local child=
+  trap '[[ -n $child ]] && kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; exit 0' TERM INT
+  while :; do
+    if (($(stat -c %s "$LOG" 2>/dev/null || echo 0) > MAX_LOG_BYTES)); then
+      tail -c $((MAX_LOG_BYTES / 2)) "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+    fi
+    local address
+    address=$(host)
+    if [[ -z $address ]]; then
+      log "no network address yet"
+    else
+      echo "$address" >"$RUN/host"
+      "$NODE" "$APP/dist/main.js" --host "$address" --port "$(port)" --state "$STATE" \
+        --admin-socket "$RUN/admin.sock" >>"$LOG" 2>&1 &
+      child=$!
+      wait "$child"
+      log "agent exited with status $?"
+      child=
+    fi
+    # In the background, so a stop does not wait for the sleep to end.
+    sleep 10 &
+    wait $!
+  done
+}
+
+start() {
+  if [[ $(setting SERVICE) == disable ]]; then
+    echo "$NAME is disabled in its settings"
+    return 0
+  fi
+  if running; then
+    echo "$NAME is already running"
+    return 0
+  fi
+  if ! node_ok; then
+    echo "$NAME needs Node.js $MIN_NODE or newer at $NODE" | tee -a "$LOG"
+    return 1
+  fi
+  mkdir -p "$STATE"
+  mkdir -p -m 0700 "$RUN"
+  log "starting"
+  setsid "$0" supervise </dev/null >/dev/null 2>&1 &
+  echo $! >"$SUPERVISOR"
+  echo "$NAME started"
+}
+
+stop() {
+  if ! running; then
+    rm -f "$SUPERVISOR"
+    echo "$NAME is not running"
+    return 0
+  fi
+  local pid
+  pid=$(cat "$SUPERVISOR")
+  kill "$pid"
+  for _ in $(seq 1 20); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.5
+  done
+  kill -9 "$pid" 2>/dev/null
+  rm -f "$SUPERVISOR" "$RUN/host"
+  log "stopped"
+  echo "$NAME stopped"
+}
+
+case "$1" in
+  start) start ;;
+  stop) stop ;;
+  restart) stop; start ;;
+  status)
+    if running; then echo "$NAME is running on $(cat "$RUN/host" 2>/dev/null):$(port)"; else echo "$NAME is stopped"; exit 1; fi
+    ;;
+  supervise) supervise ;;
+  *) echo "Usage: $0 start|stop|restart|status"; exit 1 ;;
+esac

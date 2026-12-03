@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The release workflow runs these same checks before it publishes.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # The oldest Node.js the plugin accepts, as Unraid 7.2 ships it.
+          node-version: 22.18.0
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      # Includes the check that contract/openapi.json matches the routes.
+      - run: npm test
+      - run: npm run build
+
+  plugin:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck php-cli libxml2-utils
+      - name: Service script
+        run: |
+          bash -n plugin/root/etc/rc.d/rc.unraid-agent
+          shellcheck plugin/root/etc/rc.d/rc.unraid-agent
+      - name: Settings page
+        run: php -l plugin/root/usr/local/emhttp/plugins/unraid-agent/include/actions.php
+      - name: Build
+        run: |
+          (cd agent && npm ci && npm run build)
+          node tools/build-plugin.mjs --base-url https://example.invalid/releases --out dist-plugin
+      - name: Package and .plg
+        run: |
+          xmllint --noout dist-plugin/unraid-agent.plg
+          # The install script extracts this into /, so only our own paths may be in it.
+          tar -tzf dist-plugin/unraid-agent-*.tgz | grep -v -E '^(etc/rc\.d/rc\.unraid-agent|usr/local/unraid-agent/|usr/local/emhttp/plugins/unraid-agent/)' && exit 1 || true
+          tar -tzf dist-plugin/unraid-agent-*.tgz | grep -q '^usr/local/unraid-agent/dist/main.js$'
+
+  app:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      # The app's tests pair with and read from a real agent on fixtures.
+      - name: Agent
+        working-directory: agent
+        run: npm ci && npm run build
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      - name: Test
+        working-directory: app
+        run: |
+          flutter pub get
+          dart format --line-length 100 --output=none --set-exit-if-changed lib test
+          flutter analyze
+          flutter test

@@ -1,0 +1,89 @@
+[
+  {
+    "Id": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "Names": ["/plex"],
+    "Image": "plexinc/pms-docker",
+    "ImageID": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "Command": "/init",
+    "Created": 1796000000,
+    "Ports": [],
+    "Labels": {
+      "net.unraid.docker.icon": "https://example.com/icons/plex.png",
+      "net.unraid.docker.managed": "dockerman",
+      "net.unraid.docker.webui": "http://[IP]:[PORT:32400]/web"
+    },
+    "State": "running",
+    "Status": "Up 35 hours (healthy)",
+    "HostConfig": { "NetworkMode": "host" },
+    "Mounts": [{ "Type": "bind", "Source": "/mnt/user/appdata/plex", "Destination": "/config" }]
+  },
+  {
+    "Id": "b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a",
+    "Names": ["/nginx-proxy"],
+    "Image": "nginx:1.27",
+    "Created": 1795900000,
+    "Ports": [
+      { "IP": "0.0.0.0", "PrivatePort": 80, "PublicPort": 8080, "Type": "tcp" },
+      { "IP": "::", "PrivatePort": 80, "PublicPort": 8080, "Type": "tcp" },
+      { "IP": "0.0.0.0", "PrivatePort": 443, "PublicPort": 8443, "Type": "tcp" },
+      { "PrivatePort": 9000, "Type": "tcp" }
+    ],
+    "Labels": {
+      "net.unraid.docker.icon": "https://example.com/icons/nginx.png",
+      "net.unraid.docker.managed": "dockerman",
+      "net.unraid.docker.webui": "http://[IP]:[PORT:80]/",
+      "com.example.api-key": "EXAMPLE-SECRET-NOT-SERVED"
+    },
+    "State": "running",
+    "Status": "Up 2 days",
+    "HostConfig": { "NetworkMode": "bridge" }
+  },
+  {
+    "Id": "c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b",
+    "Names": ["/postgres"],
+    "Image": "postgres:16",
+    "Created": 1795800000,
+    "Ports": [{ "PrivatePort": 5432, "Type": "tcp" }],
+    "Labels": { "net.unraid.docker.managed": "dockerman" },
+    "State": "running",
+    "Status": "Up 5 hours (unhealthy)",
+    "HostConfig": { "NetworkMode": "bridge" }
+  },
+  {
+    "Id": "d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c",
+    "Names": ["/backup-job"],
+    "Image": "example/backup:latest",
+    "Created": 1795700000,
+    "Ports": [],
+    "Labels": {},
+    "State": "exited",
+    "Status": "Exited (0) 2 days ago",
+    "HostConfig": { "NetworkMode": "bridge" }
+  },
+  {
+    "Id": "e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d",
+    "Names": ["/terminal-app"],
+    "Image": "example/terminal:1",
+    "Created": 1795600000,
+    "Ports": [],
+    "Labels": { "net.unraid.docker.managed": "dockerman" },
+    "State": "running",
+    "Status": "Up 3 hours (health: starting)",
+    "HostConfig": { "NetworkMode": "bridge" },
+    "_Tty": true
+  },
+  {
+    "Id": "f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e",
+    "Names": ["/Unsafe-Links"],
+    "Image": "example/unsafe:1",
+    "Created": 1795500000,
+    "Ports": [],
+    "Labels": {
+      "net.unraid.docker.icon": "file:///etc/shadow",
+      "net.unraid.docker.webui": "javascript:alert(1)"
+    },
+    "State": "created",
+    "Status": "Created",
+    "HostConfig": { "NetworkMode": "none" }
+  }
+]

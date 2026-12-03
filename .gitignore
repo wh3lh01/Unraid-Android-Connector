@@ -1,0 +1,14 @@
+node_modules/
+agent/dist/
+agent/.state/
+dist-plugin/
+# Built APKs go to GitHub releases, not into the repository.
+apk/
+*.apk
+*.log
+.DS_Store
+# The APK signing key and its passwords never go into the repository.
+signing/
+*.jks
+*.keystore
+key.properties

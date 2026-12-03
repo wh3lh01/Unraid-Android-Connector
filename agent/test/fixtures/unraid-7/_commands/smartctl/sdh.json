@@ -1,0 +1,22 @@
+{
+  "exitCode": 0,
+  "stdout": {
+    "json_format_version": [1, 0],
+    "smartctl": { "version": [7, 4], "exit_status": 0 },
+    "device": { "name": "/dev/sdh", "type": "sat", "protocol": "ATA" },
+    "smart_status": { "passed": true },
+    "ata_smart_attributes": {
+      "revision": 10,
+      "table": [
+        { "id": 1, "name": "Raw_Read_Error_Rate", "value": 100, "worst": 100, "thresh": 1, "when_failed": "", "raw": { "value": 0, "string": "0" } },
+        { "id": 5, "name": "Reallocated_Sector_Ct", "value": 100, "worst": 100, "thresh": 1, "when_failed": "", "raw": { "value": 0, "string": "0" } },
+        { "id": 9, "name": "Power_On_Hours", "value": 99, "worst": 99, "thresh": 0, "when_failed": "", "raw": { "value": 4321, "string": "4321" } },
+        { "id": 194, "name": "Temperature_Celsius", "value": 51, "worst": 40, "thresh": 0, "when_failed": "", "raw": { "value": 49, "string": "49 (Min/Max 22/55)" } },
+        { "id": 197, "name": "Current_Pending_Sector", "value": 100, "worst": 100, "thresh": 0, "when_failed": "", "raw": { "value": 0, "string": "0" } },
+        { "id": 198, "name": "Offline_Uncorrectable", "value": 100, "worst": 100, "thresh": 0, "when_failed": "", "raw": { "value": 0, "string": "0" } }
+      ]
+    },
+    "power_on_time": { "hours": 4321 },
+    "temperature": { "current": 49 }
+  }
+}

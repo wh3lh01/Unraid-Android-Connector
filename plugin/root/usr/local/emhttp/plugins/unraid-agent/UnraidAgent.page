@@ -1,0 +1,219 @@
+Menu="Utilities"
+Title="Unraid Agent"
+Icon="mobile"
+Tag="mobile"
+---
+<?php
+// Status, pairing QR codes and devices for the phone app.
+$ua_pt = str_starts_with(strtolower((string) ($locale ?? '')), 'pt');
+$ua_text = $ua_pt ? [
+    'status' => 'Estado',
+    'running' => 'Rodando',
+    'stopped' => 'Parado',
+    'version' => 'Versão',
+    'address' => 'Endereço',
+    'fingerprint' => 'Certificado (SHA-256)',
+    'restart' => 'Reiniciar',
+    'pairTitle' => 'Parear um celular',
+    'pairHelp' => 'No app, toque em adicionar servidor e leia o código. Ele vale uma vez e por poucos minutos.',
+    'viewer' => 'Só visualizar',
+    'operator' => 'Operador (pode agir)',
+    'operatorWarn' => 'Um operador pode parar containers e VMs e ler logs. Dê esse acesso só a aparelhos seus.',
+    'expires' => 'Vale até',
+    'devices' => 'Aparelhos pareados',
+    'noDevices' => 'Nenhum aparelho pareado.',
+    'name' => 'Nome',
+    'role' => 'Acesso',
+    'since' => 'Desde',
+    'revoke' => 'Revogar',
+    'revokeAsk' => 'Revogar o acesso de %s? O app perde a conexão na hora.',
+    'settings' => 'Configurações',
+    'service' => 'Serviço',
+    'enable' => 'Ativado',
+    'disable' => 'Desativado',
+    'host' => 'Escutar em',
+    'hostHelp' => '"auto" usa o endereço principal do servidor. Ou informe um IPv4.',
+    'port' => 'Porta',
+    'apply' => 'Aplicar',
+    'saved' => 'Salvo.',
+    'notRunning' => 'O agente não está rodando.',
+    'failed' => 'Não deu certo: %s',
+    'roleViewer' => 'visualizar',
+    'roleOperator' => 'operador',
+] : [
+    'status' => 'Status',
+    'running' => 'Running',
+    'stopped' => 'Stopped',
+    'version' => 'Version',
+    'address' => 'Address',
+    'fingerprint' => 'Certificate (SHA-256)',
+    'restart' => 'Restart',
+    'pairTitle' => 'Pair a phone',
+    'pairHelp' => 'In the app, tap add server and scan the code. It works once, for a few minutes.',
+    'viewer' => 'View only',
+    'operator' => 'Operator (can act)',
+    'operatorWarn' => 'An operator can stop containers and VMs and read logs. Give this only to your own devices.',
+    'expires' => 'Valid until',
+    'devices' => 'Paired devices',
+    'noDevices' => 'No devices paired.',
+    'name' => 'Name',
+    'role' => 'Access',
+    'since' => 'Since',
+    'revoke' => 'Revoke',
+    'revokeAsk' => 'Revoke access for %s? The app is cut off right away.',
+    'settings' => 'Settings',
+    'service' => 'Service',
+    'enable' => 'Enabled',
+    'disable' => 'Disabled',
+    'host' => 'Listen on',
+    'hostHelp' => '"auto" uses the server\'s main address. Or enter an IPv4 address.',
+    'port' => 'Port',
+    'apply' => 'Apply',
+    'saved' => 'Saved.',
+    'notRunning' => 'The agent is not running.',
+    'failed' => 'That did not work: %s',
+    'roleViewer' => 'view only',
+    'roleOperator' => 'operator',
+];
+?>
+<style>
+#ua dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 16px}
+#ua dt{font-weight:bold}
+#ua dd{margin:0;word-break:break-all}
+#ua .ua-qr{display:inline-block;background:#fff;padding:12px;border-radius:8px;margin:12px 0}
+#ua .ua-qr svg{width:280px;height:280px;display:block}
+#ua .ua-warn{color:#e68a00}
+#ua .ua-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+#ua table.ua-devices{width:auto;min-width:50%}
+#ua table.ua-devices td,#ua table.ua-devices th{padding:4px 16px 4px 0;text-align:left}
+</style>
+
+<div id="ua">
+<div class="title"><span class="left"><?=htmlspecialchars($ua_text['status'])?></span></div>
+<dl>
+  <dt><?=htmlspecialchars($ua_text['status'])?></dt><dd id="ua-state">…</dd>
+  <dt><?=htmlspecialchars($ua_text['version'])?></dt><dd id="ua-version">…</dd>
+  <dt><?=htmlspecialchars($ua_text['address'])?></dt><dd id="ua-address">…</dd>
+  <dt><?=htmlspecialchars($ua_text['fingerprint'])?></dt><dd id="ua-fp" style="font-family:monospace">…</dd>
+</dl>
+<input type="button" value="<?=htmlspecialchars($ua_text['restart'])?>" onclick="uaPost({action:'restart'}).then(uaRefresh)">
+
+<div class="title"><span class="left"><?=htmlspecialchars($ua_text['pairTitle'])?></span></div>
+<p><?=htmlspecialchars($ua_text['pairHelp'])?></p>
+<input type="button" value="<?=htmlspecialchars($ua_text['viewer'])?>" onclick="uaPair('viewer')">
+<input type="button" value="<?=htmlspecialchars($ua_text['operator'])?>" onclick="uaPair('operator')">
+<p class="ua-warn"><?=htmlspecialchars($ua_text['operatorWarn'])?></p>
+<div id="ua-pairing"></div>
+
+<div class="title"><span class="left"><?=htmlspecialchars($ua_text['devices'])?></span></div>
+<div id="ua-devices">…</div>
+
+<div class="title"><span class="left"><?=htmlspecialchars($ua_text['settings'])?></span></div>
+<form id="ua-settings" onsubmit="uaSave(event)">
+<dl>
+  <dt><?=htmlspecialchars($ua_text['service'])?></dt>
+  <dd><select name="service">
+    <option value="enable"><?=htmlspecialchars($ua_text['enable'])?></option>
+    <option value="disable"><?=htmlspecialchars($ua_text['disable'])?></option>
+  </select></dd>
+  <dt><?=htmlspecialchars($ua_text['host'])?></dt>
+  <dd><input type="text" name="host" maxlength="15" style="width:12em"> <span><?=htmlspecialchars($ua_text['hostHelp'])?></span></dd>
+  <dt><?=htmlspecialchars($ua_text['port'])?></dt>
+  <dd><input type="number" name="port" min="1024" max="65535" style="width:8em"></dd>
+</dl>
+<input type="submit" value="<?=htmlspecialchars($ua_text['apply'])?>"> <span id="ua-saved"></span>
+</form>
+</div>
+
+<script src="/plugins/unraid-agent/js/qrcode.js"></script>
+<script>
+const UA = <?=json_encode($ua_text, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)?>;
+const UA_URL = '/plugins/unraid-agent/include/actions.php';
+
+function uaEscape(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
+async function uaPost(fields) {
+  const body = new URLSearchParams({...fields, csrf_token: csrf_token});
+  const response = await fetch(UA_URL, {method: 'POST', body});
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(json.error === 'not_running' ? UA.notRunning : (json.error || response.status));
+  return json;
+}
+
+function uaFail(error) {
+  swal({title: UA.failed.replace('%s', error.message), type: 'error'});
+}
+
+async function uaRefresh() {
+  let status;
+  try {
+    const response = await fetch(UA_URL + '?action=status', {cache: 'no-store'});
+    status = await response.json();
+  } catch (error) {
+    return;
+  }
+  const color = status.running ? '#3c9a3c' : '#999';
+  document.getElementById('ua-state').innerHTML =
+    `<span class="ua-dot" style="background:${color}"></span>` + uaEscape(status.running ? UA.running : UA.stopped);
+  document.getElementById('ua-version').textContent = status.version || '-';
+  document.getElementById('ua-address').textContent = status.address ? 'https://' + status.address : '-';
+  document.getElementById('ua-fp').textContent = status.fingerprint || '-';
+
+  const devices = status.devices || [];
+  document.getElementById('ua-devices').innerHTML = devices.length === 0
+    ? `<p>${uaEscape(UA.noDevices)}</p>`
+    : `<table class="ua-devices"><tr><th>${uaEscape(UA.name)}</th><th>${uaEscape(UA.role)}</th><th>${uaEscape(UA.since)}</th><th></th></tr>` +
+      devices.map((d) => `<tr><td>${uaEscape(d.name)}</td>` +
+        `<td>${uaEscape(d.role === 'operator' ? UA.roleOperator : UA.roleViewer)}</td>` +
+        `<td>${uaEscape(new Date(d.createdAt).toLocaleString())}</td>` +
+        `<td><input type="button" value="${uaEscape(UA.revoke)}" data-id="${uaEscape(d.id)}" data-name="${uaEscape(d.name)}" onclick="uaRevoke(this)"></td></tr>`).join('') +
+      '</table>';
+
+  const form = document.getElementById('ua-settings');
+  if (!form.dataset.loaded) {
+    form.service.value = status.settings.SERVICE;
+    form.host.value = status.settings.HOST;
+    form.port.value = status.settings.PORT;
+    form.dataset.loaded = '1';
+  }
+}
+
+async function uaPair(role) {
+  try {
+    const {uri, expiresAt} = await uaPost({action: 'pair', role});
+    const qr = qrcode(0, 'M');
+    qr.addData(uri);
+    qr.make();
+    document.getElementById('ua-pairing').innerHTML =
+      `<div class="ua-qr">${qr.createSvgTag({cellSize: 8, margin: 4, scalable: true})}</div>` +
+      `<p>${uaEscape(role === 'operator' ? UA.roleOperator : UA.roleViewer)} · ${uaEscape(UA.expires)} ${uaEscape(new Date(expiresAt).toLocaleTimeString())}</p>`;
+    setTimeout(() => (document.getElementById('ua-pairing').innerHTML = ''), new Date(expiresAt) - Date.now());
+    // The device shows up once the phone has used the code.
+    for (let i = 0; i < 60; i++) setTimeout(uaRefresh, (i + 1) * 5000);
+  } catch (error) {
+    uaFail(error);
+  }
+}
+
+function uaRevoke(button) {
+  if (!confirm(UA.revokeAsk.replace('%s', button.dataset.name))) return;
+  uaPost({action: 'revoke', id: button.dataset.id}).then(uaRefresh, uaFail);
+}
+
+async function uaSave(event) {
+  event.preventDefault();
+  const form = event.target;
+  try {
+    await uaPost({action: 'settings', service: form.service.value, host: form.host.value.trim(), port: form.port.value});
+    document.getElementById('ua-saved').textContent = UA.saved;
+    setTimeout(uaRefresh, 1500);
+  } catch (error) {
+    uaFail(error);
+  }
+}
+
+uaRefresh();
+setInterval(uaRefresh, 15000);
+</script>
