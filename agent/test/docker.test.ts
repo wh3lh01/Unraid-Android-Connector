@@ -275,6 +275,8 @@ describe('docker http', () => {
     expect((await act('plex', 'start')).json()).toMatchObject({ changed: true, container: { state: 'running' } });
     expect((await act('plex', 'restart')).json().changed).toBe(true);
 
+    // The result is written once the response has gone out, so wait for it.
+    await expect.poll(async () => (await readAudit(stateDir)).at(-1)?.phase).toBe('result');
     const audit = await readAudit(stateDir);
     expect(audit.filter((entry) => entry.action === 'POST /v1/containers/plex/stop')).toHaveLength(4);
     expect(audit.at(-1)).toMatchObject({ phase: 'result', outcome: '200' });

@@ -42,9 +42,13 @@ jobs:
       - name: Tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck php-cli libxml2-utils
       - name: Service script
+        shell: bash
         run: |
+          set -o pipefail
           bash -n plugin/root/etc/rc.d/rc.unraid-agent
-          shellcheck plugin/root/etc/rc.d/rc.unraid-agent
+          # Findings become annotations, readable on the run page without signing in.
+          shellcheck -f gcc plugin/root/etc/rc.d/rc.unraid-agent |
+            sed -E 's/^([^:]+):([0-9]+):([0-9]+): (.*)$/::error file=\1,line=\2,col=\3::\4/'
       - name: Settings page
         run: php -l plugin/root/usr/local/emhttp/plugins/unraid-agent/include/actions.php
       - name: Build
@@ -80,6 +84,7 @@ jobs:
         working-directory: app
         run: |
           flutter pub get
-          dart format --line-length 100 --output=none --set-exit-if-changed lib test
+          # Only the files in git: the generated translations are not formatted.
+          git ls-files -z -- '*.dart' | xargs -0 dart format --line-length 100 --output=none --set-exit-if-changed
           flutter analyze
           flutter test

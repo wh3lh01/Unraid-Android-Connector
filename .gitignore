@@ -6,6 +6,8 @@ dist-plugin/
 apk/
 *.apk
 *.log
+# Except the containers' logs the agent's tests read.
+!agent/test/fixtures/**/*.log
 .DS_Store
 # The APK signing key and its passwords never go into the repository.
 signing/
