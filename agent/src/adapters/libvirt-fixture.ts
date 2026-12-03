@@ -33,12 +33,14 @@ const AFTER: Record<string, number> = {
  * (a shutdown completes at once). Without the file libvirt is "not running".
  */
 export function createFixtureVirsh(rootDir: string): Virsh {
-  let domains: FixtureDomain[] | null = null;
+  // One load shared by concurrent calls: two loads would give two copies of
+  // the domains, and the CPU counter could step forward on the one dropped.
+  let domains: Promise<FixtureDomain[]> | null = null;
 
-  async function load(): Promise<FixtureDomain[]> {
-    domains ??= JSON.parse(
-      await readFile(join(rootDir, '_libvirt', 'domains.json'), 'utf8'),
-    ) as FixtureDomain[];
+  function load(): Promise<FixtureDomain[]> {
+    domains ??= readFile(join(rootDir, '_libvirt', 'domains.json'), 'utf8').then(
+      (text) => JSON.parse(text) as FixtureDomain[],
+    );
     return domains;
   }
 

@@ -19,18 +19,19 @@ type Json = Record<string, unknown>;
  */
 export function createFixtureDocker(rootDir: string): DockerTransport {
   const dir = join(rootDir, '_docker');
-  let containers: Json[] | null = null;
+  // One load shared by concurrent calls, so every call changes the same copy.
+  let containers: Promise<Json[]> | null = null;
   const statsCalls = new Map<string, number>();
 
-  async function load(): Promise<Json[]> {
-    if (containers) return containers;
-    try {
-      containers = JSON.parse(await readFile(join(dir, 'containers.json'), 'utf8')) as Json[];
-      return containers;
-    } catch (error) {
-      const code = (error as { code?: string }).code;
-      throw new DockerUnavailableError('connect ENOENT /var/run/docker.sock', code);
-    }
+  function load(): Promise<Json[]> {
+    containers ??= readFile(join(dir, 'containers.json'), 'utf8').then(
+      (text) => JSON.parse(text) as Json[],
+      (error: unknown) => {
+        const code = (error as { code?: string }).code;
+        throw new DockerUnavailableError('connect ENOENT /var/run/docker.sock', code);
+      },
+    );
+    return containers;
   }
 
   const answer = (status: number, body: unknown = ''): DockerResponse => ({
