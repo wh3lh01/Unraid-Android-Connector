@@ -1,4 +1,4 @@
-# Unraid app
+# Unraid Pilot & Dashboard
 
 The Flutter app. See the [repository README](../README.md).
 

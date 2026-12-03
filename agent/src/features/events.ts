@@ -8,17 +8,24 @@ import type { DeviceRegistry } from '../core/devices.ts';
 import { ERROR_RESPONSES } from '../core/http.ts';
 import { API_VERSION } from '../version.ts';
 import { listVms, type Virsh } from '../adapters/libvirt.ts';
-import type { ContainerStatsMonitor } from './docker.ts';
+import { STATS_IDLE_MS, type ContainerStatsMonitor } from './docker.ts';
 import type { VmStatsMonitor } from './vms.ts';
 import type { SystemMonitor } from './system.ts';
 
 const HEARTBEAT_MS = 30 * 1000;
 /**
- * Figures that move (system, container stats) every tick; state (array, disks,
- * containers) every few ticks, and only on change.
+ * The clock every client's pace is counted in. Figures that move (system,
+ * container and VM stats) go out at the pace the client asked for; state
+ * (array, disks, containers, VMs) at most every few seconds, and only on change.
  */
-const TICK_MS = 2 * 1000;
-const STATE_EVERY_TICKS = 3;
+const TICK_MS = 500;
+/** The pace of a client that does not ask for one: two seconds. */
+const DEFAULT_EVERY_TICKS = 4;
+/** State is read at most this often (three seconds), whatever the pace. */
+const STATE_EVERY_TICKS = 6;
+/** The paces a client may ask for, in milliseconds. */
+export const MIN_INTERVAL_MS = 500;
+export const MAX_INTERVAL_MS = 60 * 1000;
 
 export const TOPICS = [
   'system',
@@ -38,6 +45,17 @@ interface Client {
   topics: ReadonlySet<Topic>;
   /** What this client last received per topic, so unchanged state is not resent. */
   readonly sent: Map<Topic, string>;
+  /** Its pace, in ticks. */
+  everyTicks: number;
+  /** The tick at which it is next sent figures, and state. */
+  due: number;
+  stateDue: number;
+}
+
+interface Subscription {
+  readonly topics: Set<Topic>;
+  /** Absent when the client keeps the default pace. */
+  readonly intervalMs: number | undefined;
 }
 
 export interface EventsDeps {
@@ -51,17 +69,34 @@ export interface EventsDeps {
   readonly tickMs?: number | undefined;
 }
 
-/** `{"type":"subscribe","topics":[…]}` replaces the client's topics. */
-function parseSubscription(data: unknown): Set<Topic> | null {
+/**
+ * `{"type":"subscribe","topics":[…],"intervalMs":…}` replaces the client's
+ * topics and, when given, its pace.
+ */
+function parseSubscription(data: unknown): Subscription | null {
   try {
-    const message = JSON.parse(String(data)) as { type?: unknown; topics?: unknown };
+    const message = JSON.parse(String(data)) as {
+      type?: unknown;
+      topics?: unknown;
+      intervalMs?: unknown;
+    };
     if (message.type !== 'subscribe' || !Array.isArray(message.topics)) return null;
     const topics = new Set<Topic>();
     for (const topic of message.topics) {
       if (!TOPICS.includes(topic as Topic)) return null;
       topics.add(topic as Topic);
     }
-    return topics;
+    const { intervalMs } = message;
+    if (intervalMs === undefined) return { topics, intervalMs: undefined };
+    if (
+      typeof intervalMs !== 'number' ||
+      !Number.isInteger(intervalMs) ||
+      intervalMs < MIN_INTERVAL_MS ||
+      intervalMs > MAX_INTERVAL_MS
+    ) {
+      return null;
+    }
+    return { topics, intervalMs };
   } catch {
     return null;
   }
@@ -86,7 +121,8 @@ export function registerEvents(
 ): void {
   const clients = new Map<WebSocket, Client>();
   let tick = 0;
-  let busy = false;
+  /** One read per topic at a time; clients due meanwhile share it. */
+  const reading = new Map<Topic, Promise<string | null>>();
 
   const read: Record<Topic, () => Promise<unknown>> = {
     system: () => monitor.snapshot(),
@@ -98,28 +134,44 @@ export function registerEvents(
     vmStats: () => vmStats.sample(),
   };
 
-  function listeners(topic: Topic): WebSocket[] {
-    return [...clients].filter(([, client]) => client.topics.has(topic)).map(([socket]) => socket);
+  function message(topic: Topic): Promise<string | null> {
+    let pending = reading.get(topic);
+    if (!pending) {
+      pending = read[topic]()
+        .then(
+          (data) => JSON.stringify({ type: topic, data }),
+          (error: unknown) => {
+            console.error(`Event ${topic} failed:`, error);
+            return null;
+          },
+        )
+        .finally(() => reading.delete(topic));
+      reading.set(topic, pending);
+    }
+    return pending;
   }
 
-  /** Sends the topic to `only`, or to every listener that has not seen it yet. */
-  async function publish(topic: Topic, only?: WebSocket): Promise<void> {
-    const targets = only ? [only] : listeners(topic);
+  /** Sends the topic to the targets that have not seen it yet. */
+  async function publish(topic: Topic, targets: readonly WebSocket[]): Promise<void> {
     if (targets.length === 0) return;
-    let message: string;
-    try {
-      message = JSON.stringify({ type: topic, data: await read[topic]() });
-    } catch (error) {
-      console.error(`Event ${topic} failed:`, error);
-      return;
-    }
+    const text = await message(topic);
+    if (text === null) return;
     for (const socket of targets) {
       const client = clients.get(socket);
       if (!client?.topics.has(topic)) continue; // gone, or unsubscribed meanwhile
-      if (!EVERY_TICK.includes(topic) && client.sent.get(topic) === message) continue;
-      client.sent.set(topic, message);
-      socket.send(message);
+      if (!EVERY_TICK.includes(topic) && client.sent.get(topic) === text) continue;
+      client.sent.set(topic, text);
+      socket.send(text);
     }
+  }
+
+  /** Stats readings are kept while someone listens, at however slow a pace. */
+  function idleMs(topic: Topic): number {
+    let slowest = 0;
+    for (const client of clients.values()) {
+      if (client.topics.has(topic)) slowest = Math.max(slowest, client.everyTicks * tickMs);
+    }
+    return Math.max(STATS_IDLE_MS, 2 * slowest + tickMs);
   }
 
   devices.onRevoked((id) => {
@@ -141,14 +193,22 @@ export function registerEvents(
   heartbeat.unref();
 
   const ticker = setInterval(() => {
-    if (busy) return; // a slow read must not pile up behind itself
-    busy = true;
-    const state = tick++ % STATE_EVERY_TICKS === 0;
-    const topics = state ? TOPICS : EVERY_TICK;
+    const now = tick++;
+    const due = new Map<Topic, WebSocket[]>();
+    for (const [socket, client] of clients) {
+      if (now < client.due) continue;
+      client.due = now + client.everyTicks;
+      const state = now >= client.stateDue;
+      if (state) client.stateDue = now + Math.max(client.everyTicks, STATE_EVERY_TICKS);
+      for (const topic of client.topics) {
+        if (!state && !EVERY_TICK.includes(topic)) continue;
+        due.set(topic, [...(due.get(topic) ?? []), socket]);
+      }
+    }
     // Nobody has asked for stats in a while: drop the readings they come from.
-    containerStats.releaseIfIdle();
-    vmStats.releaseIfIdle();
-    void Promise.all(topics.map((topic) => publish(topic))).finally(() => (busy = false));
+    containerStats.releaseIfIdle(idleMs('containerStats'));
+    vmStats.releaseIfIdle(idleMs('vmStats'));
+    for (const [topic, sockets] of due) void publish(topic, sockets);
   }, tickMs);
   ticker.unref();
 
@@ -181,24 +241,38 @@ export function registerEvents(
         alive: true,
         topics: new Set(),
         sent: new Map(),
+        everyTicks: DEFAULT_EVERY_TICKS,
+        due: tick,
+        stateDue: tick,
       };
       clients.set(socket, client);
       socket.on('pong', () => (client.alive = true));
       socket.on('error', () => socket.terminate());
       socket.on('close', () => clients.delete(socket));
       socket.on('message', (data) => {
-        const topics = parseSubscription(data);
-        if (!topics) {
+        const subscription = parseSubscription(data);
+        if (!subscription) {
           socket.send(JSON.stringify({ type: 'error', message: 'Unknown message' }));
           return;
         }
+        const { topics, intervalMs } = subscription;
         const added = [...topics].filter((topic) => !client.topics.has(topic));
         for (const topic of client.topics) {
           if (!topics.has(topic)) client.sent.delete(topic);
         }
         client.topics = topics;
+        if (intervalMs !== undefined) {
+          const everyTicks = Math.max(1, Math.round(intervalMs / tickMs));
+          if (everyTicks !== client.everyTicks) {
+            // A new pace starts now rather than when the old one would have;
+            // figures sent just below count as its first.
+            const sentNow = added.some((topic) => EVERY_TICK.includes(topic));
+            client.due = tick + (sentNow ? everyTicks : 0);
+          }
+          client.everyTicks = everyTicks;
+        }
         // New listeners get the current state at once instead of on the next change.
-        for (const topic of added) void publish(topic, socket);
+        for (const topic of added) void publish(topic, [socket]);
       });
       socket.send(
         JSON.stringify({ type: 'hello', apiVersion: API_VERSION, topics: [...TOPICS] }),

@@ -51,5 +51,7 @@ String formatDuration(Duration duration) {
 
 String formatTime(DateTime moment) => DateFormat('HH:mm:ss').format(moment.toLocal());
 
+String formatClock(DateTime moment) => DateFormat('HH:mm').format(moment.toLocal());
+
 String formatDateTime(DateTime moment) =>
     DateFormat(_portuguese ? 'dd/MM/yyyy HH:mm' : 'yyyy-MM-dd HH:mm').format(moment.toLocal());

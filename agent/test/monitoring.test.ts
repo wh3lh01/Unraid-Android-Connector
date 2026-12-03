@@ -89,10 +89,10 @@ describe('system monitor', () => {
     let clock = 0;
     const monitor = createSystemMonitor(source, () => clock);
     await Promise.all([monitor.snapshot(), monitor.snapshot()]);
-    clock = 500;
+    clock = 300;
     await monitor.snapshot();
     expect(reads).toBe(1);
-    clock = 1500;
+    clock = 500;
     await monitor.snapshot();
     expect(reads).toBe(2);
   });
@@ -319,6 +319,30 @@ describe('live events', () => {
     expect(messages.some((m) => m.type === 'array')).toBe(false);
     // The disks did not change, so they were sent once.
     expect(messages.filter((m) => m.type === 'disks')).toHaveLength(1);
+    socket.close();
+  });
+
+  test('each client gets figures at the pace it asked for', async () => {
+    // Ticks of 10 ms: 500 ms is 50 ticks, so a fast pace is checked against it.
+    const { socket, messages, until } = await connect(10);
+    const systems = () => messages.filter((m) => m.type === 'system').length;
+    socket.send(JSON.stringify({ type: 'subscribe', topics: ['system'], intervalMs: 60_000 }));
+    await until(() => systems() === 1);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(systems()).toBe(1); // a minute apart: nothing more yet
+    socket.send(JSON.stringify({ type: 'subscribe', topics: ['system'], intervalMs: 500 }));
+    // The new pace starts at once, then goes on every 50 ticks.
+    await until(() => systems() >= 2);
+    socket.close();
+  });
+
+  test('a pace out of range is refused', async () => {
+    const { socket, messages, until } = await connect(20);
+    for (const intervalMs of [100, 120_000, 1.5, '1000']) {
+      socket.send(JSON.stringify({ type: 'subscribe', topics: ['system'], intervalMs }));
+    }
+    await until(() => messages.filter((m) => m.type === 'error').length === 4);
+    expect(messages.some((m) => m.type === 'system')).toBe(false);
     socket.close();
   });
 

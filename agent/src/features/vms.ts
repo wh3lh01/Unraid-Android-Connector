@@ -66,7 +66,8 @@ async function libvirt<T>(task: () => Promise<T>): Promise<T> {
 
 export interface VmStatsMonitor {
   sample(): Promise<VmStats[]>;
-  releaseIfIdle(): void;
+  /** Forgets the readings once nobody has asked for `idleMs`. */
+  releaseIfIdle(idleMs?: number): void;
 }
 
 const MIN_INTERVAL_MS = 1000;
@@ -106,8 +107,8 @@ export function createVmStatsMonitor(virsh: Virsh, now: () => number = Date.now)
       pending ??= measure().finally(() => (pending = null));
       return pending;
     },
-    releaseIfIdle() {
-      if (last && !pending && now() - last.at >= IDLE_MS) {
+    releaseIfIdle(idleMs = IDLE_MS) {
+      if (last && !pending && now() - last.at >= idleMs) {
         previous = new Map();
         last = null;
       }

@@ -13,9 +13,20 @@ import 'package:unraid_app/core/monitoring.dart';
 import 'package:unraid_app/core/servers.dart';
 import 'package:unraid_app/core/pairing_invite.dart';
 import 'package:unraid_app/core/pinned_http.dart';
+import 'package:unraid_app/core/preferences.dart';
 import 'package:unraid_app/core/server_profile.dart';
 
 import 'agent_process.dart';
+
+class _MemoryStore implements SecretStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+}
 
 Future<ServerProfile> pair(PairingInvite invite) =>
     AgentClient.pair(invite, deviceName: 'Test phone', serverName: 'Server');
@@ -123,14 +134,47 @@ void main() {
       expect(check(), isTrue);
     }
 
-    await until(() => seen.lastOrNull?.value?.disks != null);
-    expect(seen.last.value!.system, isNotNull);
+    // The topics arrive in any order.
+    await until(() => seen.lastOrNull?.value?.disks != null && seen.last.value?.system != null);
     await agent.revoke(server.id);
     await until(() => seen.last.hasError);
     expect(
       seen.last.error,
       isA<AgentException>().having((e) => e.isUnauthorized, 'unauthorized', true),
     );
+  });
+
+  test('a new refresh rate reaches the open channel without reconnecting', () async {
+    final server = await pair(await agent.invite('viewer'));
+    final store = _MemoryStore()..values['preferences'] = jsonEncode({'refreshMs': 30000});
+    final container = ProviderContainer(
+      retry: (_, _) => null,
+      overrides: [
+        serverProvider(server.id).overrideWithValue(server),
+        secretStoreProvider.overrideWithValue(store),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(preferencesProvider.future);
+    final readings = <SystemSnapshot>[];
+    container.listen(dashboardProvider(server.id), (_, next) {
+      final system = next.value?.system;
+      if (system != null && !identical(system, readings.lastOrNull)) readings.add(system);
+    });
+
+    Future<void> wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
+    for (var i = 0; i < 100 && readings.isEmpty; i++) {
+      await wait(50);
+    }
+    // At 30 s, the first reading is the only one for a while.
+    await wait(2500);
+    expect(readings, hasLength(1));
+
+    await container.read(preferencesProvider.notifier).setRefresh(500);
+    await wait(2600);
+    // Every half second now: about five, and far more than the two of the default.
+    expect(readings.length, greaterThanOrEqualTo(4));
+    expect(container.read(dashboardProvider(server.id)).value!.connected, isTrue);
   });
 
   test('containers: viewers read, operators act and read logs', () async {

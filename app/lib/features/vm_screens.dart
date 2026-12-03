@@ -10,6 +10,7 @@ import '../l10n/l10n.dart';
 import 'error_text.dart';
 import 'format.dart';
 import 'server_screen.dart';
+import 'ui.dart';
 
 String describeVmError(AppLocalizations l10n, Object error) => switch (error) {
   AgentException(statusCode: 403) => l10n.viewOnlyDevice,
@@ -31,11 +32,11 @@ String vmStateLabel(AppLocalizations l10n, VmState state) => switch (state) {
   VmState.unknown => l10n.stateUnknown,
 };
 
-Color vmStateColor(ColorScheme colors, VmState state) => switch (state) {
-  VmState.running || VmState.blocked => Colors.green,
-  VmState.paused || VmState.shuttingDown || VmState.suspended => colors.tertiary,
-  VmState.crashed => colors.error,
-  _ => colors.outline,
+Color vmStateColor(Palette p, VmState state) => switch (state) {
+  VmState.running || VmState.blocked => p.green,
+  VmState.paused || VmState.shuttingDown || VmState.suspended => p.amber,
+  VmState.crashed => p.red,
+  _ => p.muted,
 };
 
 String _resources(AppLocalizations l10n, Vm vm) => [
@@ -114,7 +115,7 @@ class _VmsTabState extends ConsumerState<VmsTab> {
                 child: Text(l10n.noVms, textAlign: TextAlign.center),
               )
             else
-              Card(
+              StyledCard(
                 margin: const EdgeInsets.symmetric(horizontal: 12),
                 child: Column(
                   children: [
@@ -144,7 +145,6 @@ class VmTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = Theme.of(context).colorScheme;
     final cpu = stats?.cpuPercent;
     return ListTile(
       onTap: onTap,
@@ -157,7 +157,7 @@ class VmTile extends StatelessWidget {
           _resources(l10n, vm),
         ].where((part) => part.isNotEmpty).join(' · '),
       ),
-      trailing: Icon(Icons.circle, size: 12, color: vmStateColor(colors, vm.state)),
+      trailing: StatusDot(vmStateColor(Palette.of(context), vm.state)),
     );
   }
 }
@@ -294,18 +294,18 @@ class _VmScreenState extends ConsumerState<VmScreen> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
       children: [
         if (!view.connected) const ReconnectingBanner(),
-        Card(
+        StyledCard(
           child: ListTile(
             leading: const Icon(Icons.computer_outlined, size: 40),
             title: Text(
               vmStateLabel(l10n, vm.state),
-              style: TextStyle(color: vmStateColor(colors, vm.state)),
+              style: TextStyle(color: vmStateColor(Palette.of(context), vm.state)),
             ),
             subtitle: Text(_resources(l10n, vm)),
           ),
         ),
         if (vm.isRunning)
-          Card(
+          StyledCard(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -332,7 +332,7 @@ class _VmScreenState extends ConsumerState<VmScreen> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Wrap(spacing: 8, runSpacing: 8, children: actions),
           ),
-        Card(
+        StyledCard(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(

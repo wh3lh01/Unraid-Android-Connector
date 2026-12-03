@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/monitoring.dart';
 import '../l10n/l10n.dart';
 import 'format.dart';
+import 'ui.dart';
 
 /// Unraid's default warning and critical disk temperatures.
 const warmCelsius = 45;
@@ -41,6 +42,7 @@ class DiskTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Palette.of(context);
     final l10n = context.l10n;
     final colors = Theme.of(context).colorScheme;
     final filesystem = disk.filesystem;
@@ -48,31 +50,48 @@ class DiskTile extends StatelessWidget {
       if (!disk.isHealthy) disk.status ?? '',
       if ((disk.errors ?? 0) > 0) l10n.errorCount(disk.errors!),
     ];
+    final accent = problems.isNotEmpty
+        ? p.red
+        : disk.spunDown
+        ? p.muted
+        : p.green;
     return ListTile(
       onTap: onTap,
-      leading: Icon(
-        disk.spunDown
-            ? Icons.bedtime_outlined
-            : disk.rotational == false
-            ? Icons.memory
-            : Icons.album_outlined,
-        color: problems.isEmpty ? null : colors.error,
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(
+          disk.spunDown
+              ? Icons.bedtime_outlined
+              : disk.rotational == false
+              ? Icons.memory
+              : Icons.album_outlined,
+          color: accent,
+          size: 22,
+        ),
       ),
       title: Row(
         children: [
-          Expanded(child: Text(disk.slot)),
+          Expanded(
+            child: Text(disk.slot, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ),
           if (disk.spunDown)
-            Text(l10n.spunDown, style: Theme.of(context).textTheme.bodySmall)
+            Text(l10n.spunDown, style: TextStyle(fontSize: 12, color: p.muted))
           else if (disk.temperatureCelsius != null)
-            Text(
+            Pill(
               '${disk.temperatureCelsius} °C',
-              style: TextStyle(color: temperatureColor(colors, disk.temperatureCelsius)),
+              color: temperatureColor(colors, disk.temperatureCelsius) ?? p.green,
             ),
         ],
       ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SizedBox(height: 2),
           Text(
             [
               ?disk.device,
@@ -81,16 +100,14 @@ class DiskTile extends StatelessWidget {
               if (filesystem != null)
                 l10n.freeOf(formatBytes(filesystem.freeBytes), formatBytes(filesystem.sizeBytes)),
             ].join(' · '),
+            style: TextStyle(color: p.muted, fontSize: 13),
           ),
           if (problems.isNotEmpty)
             Text(problems.join(' · '), style: TextStyle(color: colors.error)),
           if (filesystem != null)
             Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: LinearProgressIndicator(
-                value: filesystem.usedFraction.clamp(0, 1),
-                color: filesystem.usedFraction >= 0.9 ? colors.error : null,
-              ),
+              padding: const EdgeInsets.only(top: 6),
+              child: Bar(fraction: filesystem.usedFraction),
             ),
         ],
       ),

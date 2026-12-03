@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'agent_client.dart';
 import 'pinned_http.dart';
+import 'preferences.dart';
 import 'servers.dart';
 
 /// What a screen keeps from the live channel.
@@ -51,13 +52,29 @@ Stream<T> liveUpdates<T extends LiveState<T>>(
 
   T? current;
   var failures = 0;
+  int pace() => ref.read(preferencesProvider).value?.refreshMs ?? defaultRefreshMs;
+  void subscribe() {
+    final topics = current?.topics;
+    if (topics == null) return;
+    // An agent older than the pace ignores it and keeps its own two seconds.
+    try {
+      socket?.add(jsonEncode({'type': 'subscribe', 'topics': topics, 'intervalMs': pace()}));
+    } on StateError {
+      // Closing; the next connection subscribes with the new pace.
+    }
+  }
+
+  // A new pace goes to the open channel; there is no need to reconnect.
+  ref.listen(preferencesProvider.select((prefs) => prefs.value?.refreshMs), (before, after) {
+    if (before != after) subscribe();
+  });
   while (!disposed) {
     client = AgentClient(server);
     try {
       current = connected(await client.capabilities(), current);
       yield current;
       socket = await client.events();
-      socket.add(jsonEncode({'type': 'subscribe', 'topics': current.topics}));
+      subscribe();
       await for (final message in socket) {
         failures = 0;
         final next = current!.apply(message is String ? jsonDecode(message) : null);
@@ -69,6 +86,8 @@ Stream<T> liveUpdates<T extends LiveState<T>>(
       if (disposed) return;
       if (isFinal(error) || current == null) rethrow;
     } finally {
+      unawaited(socket?.close());
+      socket = null;
       client.close();
     }
     if (disposed) return;

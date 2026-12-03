@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show AlertDialog, FilledButton;
+import 'package:material_ui/material_ui.dart'
+    show AlertDialog, CheckedPopupMenuItem, FilledButton, Scaffold;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unraid_app/app.dart';
 import 'package:unraid_app/core/agent_client.dart';
@@ -12,7 +14,11 @@ import 'package:unraid_app/core/docker.dart';
 import 'package:unraid_app/core/vms.dart';
 import 'package:unraid_app/core/dashboard.dart';
 import 'package:unraid_app/core/monitoring.dart';
+import 'package:unraid_app/core/overview.dart';
 import 'package:unraid_app/core/pinned_http.dart';
+import 'package:unraid_app/core/preferences.dart';
+import 'package:unraid_app/features/ui.dart' show Design, Gauge, Palette, Panel;
+import 'package:unraid_app/core/screen.dart';
 import 'package:unraid_app/core/server_profile.dart';
 import 'package:unraid_app/core/servers.dart';
 
@@ -155,6 +161,82 @@ void main() {
     expect(reopened.last.token, 'token-3');
   });
 
+  test('the look survives a restart and odd saved data falls back to defaults', () async {
+    final store = _MemoryStore();
+    ProviderContainer open() {
+      final container = ProviderContainer(
+        overrides: [secretStoreProvider.overrideWithValue(store)],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    final first = open();
+    await first.read(preferencesProvider.future);
+    final notifier = first.read(preferencesProvider.notifier);
+    await notifier.setStyle(AppStyle.terminal);
+    await notifier.setColor(AppColor.forest);
+    await notifier.setMode(AppMode.dark);
+    await notifier.resize('cpu', span: 12, rows: 8);
+    await notifier.resizeMany({'network': (span: 9, rows: 4), 'array': (span: null, rows: 40)});
+    await notifier.toggleCollapsed('array');
+    await notifier.toggleHidden('memory');
+    await notifier.move('network', -2, ['cpu', 'memory', 'network', 'array']);
+    expect(first.read(preferencesProvider).value!.refreshMs, 2000);
+    await notifier.setRefresh(500);
+    expect(() => notifier.setRefresh(700), throwsArgumentError);
+
+    final reopened = await open().read(preferencesProvider.future);
+    expect(reopened.style, AppStyle.terminal);
+    expect(reopened.color, AppColor.forest);
+    expect(reopened.mode, AppMode.dark);
+    expect(reopened.refreshMs, 500);
+    expect((reopened.spanOf('cpu'), reopened.rowsOf('cpu')), (12, 8));
+    expect((reopened.spanOf('memory'), reopened.rowsOf('memory')), (6, 5));
+    expect((reopened.spanOf('network'), reopened.rowsOf('network')), (9, 4));
+    // Out of range, the nearest allowed.
+    expect((reopened.spanOf('array'), reopened.rowsOf('array')), (12, maxCardRows));
+    expect(reopened.collapsed('array'), isTrue);
+    expect(reopened.collapsed('cpu'), isFalse);
+    expect(reopened.hidden('memory'), isTrue);
+    expect(reopened.arrange(['array', 'memory', 'cpu', 'network', 'disks:Data']), [
+      'network',
+      'cpu',
+      'memory',
+      'array',
+      'disks:Data',
+    ]);
+    expect(reopened.navFloats, isFalse);
+    expect(reopened.copyWith(style: AppStyle.glass).navFloats, isTrue);
+
+    final third = open();
+    await third.read(preferencesProvider.future);
+    await third.read(preferencesProvider.notifier).resetDashboard();
+    final reset = await open().read(preferencesProvider.future);
+    expect(
+      (reset.style, reset.spanOf('cpu'), reset.hidden('memory')),
+      (AppStyle.terminal, 6, false),
+    );
+
+    // What builds before 0.8 saved.
+    store.values['preferences'] = '{"theme":"light","cards":{"cpu":{"size":"large"}}}';
+    final old = await open().read(preferencesProvider.future);
+    expect((old.mode, old.color, old.style), (AppMode.light, AppColor.midnight, AppStyle.classic));
+    expect((old.spanOf('cpu'), old.rowsOf('cpu')), (12, 8));
+
+    store.values['preferences'] =
+        '{"style":"neon","refreshMs":700,'
+        '"cards":{"cpu":{"span":1,"height":9},"memory":{"span":5,"height":1},"x":3}}';
+    final odd = await open().read(preferencesProvider.future);
+    expect((odd.style, odd.refreshMs), (AppStyle.classic, 2000));
+    expect((odd.spanOf('cpu'), odd.rowsOf('cpu')), (6, 5));
+    // Early 0.8 builds saved a height of 1 to 3.
+    expect((odd.spanOf('memory'), odd.rowsOf('memory')), (5, 3));
+
+    store.values['preferences'] = 'not json';
+    expect((await open().read(preferencesProvider.future)).style, AppStyle.classic);
+  });
+
   test('the dashboard applies live messages and ignores unknown ones', () {
     final empty = Dashboard(capabilities: sampleDashboard().capabilities);
     final next = empty.apply({
@@ -166,6 +248,73 @@ void main() {
     expect(next.disks!.single.spunDown, isTrue);
     expect(identical(next.apply({'type': 'hello'}), next), isTrue);
     expect(identical(next.apply('garbage'), next), isTrue);
+  });
+
+  SystemSnapshot reading(int cpu) => SystemSnapshot.fromJson({
+    'uptimeSeconds': 60,
+    'cpu': {'cores': 4, 'usagePercent': cpu},
+    'memory': {'totalBytes': 100, 'usedBytes': 25},
+    'load': {'one': 0, 'five': 0, 'fifteen': 0},
+    'network': [
+      {'name': 'eth0', 'rxBytesPerSecond': 10, 'txBytesPerSecond': 5},
+      {'name': 'eth1', 'rxBytesPerSecond': 1, 'txBytesPerSecond': null},
+    ],
+  });
+
+  test('the chart history outlives the screens and counts each reading once', () {
+    var now = DateTime(2026);
+    final container = ProviderContainer(overrides: [clockProvider.overrideWithValue(() => now)]);
+    addTearDown(container.dispose);
+    final history = container.read(systemHistoryProvider('1').notifier);
+
+    for (var cpu = 0; cpu < SystemHistory.length + 5; cpu++) {
+      now = now.add(const Duration(seconds: 2));
+      history.record(reading(cpu));
+      // The same reading again from a second open channel.
+      history.record(reading(cpu));
+    }
+    final kept = container.read(systemHistoryProvider('1'));
+    expect(kept.cpu.length, SystemHistory.length);
+    expect(kept.cpu.last, SystemHistory.length + 4);
+    expect(kept.cpu[kept.cpu.length - 2], SystemHistory.length + 3);
+    expect(kept.memory.last, 0.25);
+    expect((kept.rx.last, kept.tx.last), (11, 5));
+    expect(container.read(systemHistoryProvider('2')).cpu, isEmpty);
+  });
+
+  test('the overview feeds every part from one channel', () {
+    final capabilities = Capabilities.fromJson({
+      'agentVersion': '0.7.0',
+      'features': [
+        for (final id in ['system', 'docker', 'vms']) {'id': id, 'available': true},
+      ],
+    });
+    var overview = Overview.reconnected(capabilities, null);
+    expect(overview.topics, ['system', 'containers', 'containerStats', 'vms', 'vmStats']);
+
+    overview = overview.apply({
+      'type': 'system',
+      'data': {
+        'uptimeSeconds': 60,
+        'cpu': {'cores': 4, 'usagePercent': 7},
+        'memory': {'totalBytes': 100, 'usedBytes': 25},
+        'load': {'one': 0, 'five': 0, 'fifteen': 0},
+        'network': <Object>[],
+      },
+    });
+    expect(overview.dashboard.system!.cpuPercent, 7);
+
+    overview = overview.apply({
+      'type': 'containers',
+      'data': [_containerJson('a', 'running')],
+    });
+    expect(overview.docker.containers!.single.name, 'a');
+    expect(identical(overview.apply({'type': 'hello'}), overview), isTrue);
+
+    final again = Overview.reconnected(capabilities, overview.disconnected());
+    expect(again.connected, isTrue);
+    expect(again.dashboard.system!.cpuPercent, 7);
+    expect(again.docker.containers!.single.name, 'a');
   });
 
   test('only errors reconnecting cannot fix are final', () {
@@ -188,10 +337,12 @@ void main() {
       SmartReport? smart,
       Role role = Role.viewer,
       Locale locale = const Locale('pt'),
+      Preferences? prefs,
     }) async {
       owner = _FakeOwner()..accepts = accepts;
       now = DateTime(2026);
       final store = _MemoryStore();
+      if (prefs != null) store.values['preferences'] = jsonEncode(prefs.toJson());
       final container = ProviderContainer(
         retry: (_, _) => null,
         overrides: [
@@ -208,6 +359,11 @@ void main() {
           containerLogsProvider.overrideWith((_, _) async => _sampleLogs),
           vmsProvider.overrideWith(
             (_, _) => vms?.call() ?? Stream.error(const AgentException(503)),
+          ),
+          overviewProvider.overrideWith(
+            (_, _) => Stream.value(
+              Overview(dashboard: sampleDashboard(), docker: sampleDocker(), vms: sampleVms()),
+            ),
           ),
         ],
       );
@@ -281,7 +437,7 @@ void main() {
       await tester.tap(find.text('Server 1'));
       await tester.pumpAndSettle();
       expect(find.textContaining('o certificado deste servidor mudou'), findsOneWidget);
-      expect(find.text('Sistema'), findsNothing);
+      expect(find.text('13 %'), findsNothing);
     });
 
     testWidgets('a revoked device is told so, with a way to retry', (tester) async {
@@ -294,7 +450,7 @@ void main() {
     });
 
     testWidgets('the dashboard shows system, array and disks', (tester) async {
-      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.physicalSize = const Size(1080, 6000);
       addTearDown(tester.view.reset);
       await open(tester, dashboard: () => Stream.value(sampleDashboard()));
       await tester.pumpAndSettle();
@@ -304,7 +460,8 @@ void main() {
       expect(find.text('13 %'), findsOneWidget);
       expect(find.text('16,0 GiB de 64,0 GiB'), findsOneWidget);
       expect(find.textContaining('Ligado há 1 d 1 h'), findsOneWidget);
-      expect(find.text('↓ 10,0 Mbps   ↑ 1,0 Mbps'), findsOneWidget);
+      expect(find.text('10,0 Mbps'), findsOneWidget);
+      expect(find.text('1,0 Mbps'), findsOneWidget);
       expect(find.text('Iniciado'), findsOneWidget);
       expect(find.text('Verificação de paridade (pausada)'), findsOneWidget);
       expect(find.text('6,3 %'), findsOneWidget);
@@ -315,6 +472,294 @@ void main() {
       expect(find.text('58 °C'), findsOneWidget);
       expect(find.textContaining('200 GB livres de 4,0 TB'), findsWidgets);
       expect(find.text('Agente 0.2.0 · Unraid 7.2.4'), findsOneWidget);
+    });
+
+    testWidgets('cards are resized by dragging or a menu, reordered, hidden and minimized', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 6000);
+      addTearDown(tester.view.reset);
+      await open(tester, dashboard: () => Stream.value(sampleDashboard()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Server 1'));
+      await tester.pumpAndSettle();
+
+      Size panelOf(String text) =>
+          tester.getSize(find.ancestor(of: find.text(text), matching: find.byType(Panel)).first);
+      double cpuWidth() => panelOf('13 %').width;
+      final half = cpuWidth();
+      final low = panelOf('13 %').height;
+      expect(find.byType(Gauge), findsNWidgets(2));
+
+      await tester.tap(find.byTooltip('Personalizar painel'));
+      await tester.pumpAndSettle();
+      // Dragging the corner down makes the whole row taller, following the
+      // finger: two rows of the grid.
+      await tester.drag(find.byTooltip('Redimensionar').first, const Offset(0, 96));
+      await tester.pumpAndSettle();
+      expect(panelOf('13 %').height, moreOrLessEquals(low + 2 * boardRowHeight, epsilon: 1));
+      expect(panelOf('Memória').height, panelOf('13 %').height);
+      // On a phone the memory beside it cannot narrow, so the CPU, widened,
+      // takes the row on its own.
+      await tester.drag(find.byTooltip('Redimensionar').first, const Offset(220, 0));
+      await tester.pumpAndSettle();
+      expect(cpuWidth(), greaterThan(half * 1.8));
+
+      // The menu puts it back to half.
+      await tester.tap(find.byTooltip('Tamanho do card').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckedPopupMenuItem<(bool, int)>, '½'));
+      await tester.pumpAndSettle();
+      expect(cpuWidth(), moreOrLessEquals(half, epsilon: 1));
+
+      // Memory hidden, the network moved to the front.
+      await tester.tap(find.byTooltip('Ocultar').at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Mover para antes').at(2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Mover para antes').at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Concluir'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Gauge), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Rede')).dy,
+        lessThan(tester.getTopLeft(find.text('13 %')).dy),
+      );
+
+      // Minimizing works outside editing: the network, then the CPU.
+      await tester.tap(find.byTooltip('Minimizar').at(1));
+      await tester.pumpAndSettle();
+      expect(find.byType(Gauge), findsNothing);
+      // Its figure stays in the heading.
+      expect(find.text('13 %'), findsOneWidget);
+
+      // Then the array: network, array.
+      await tester.tap(find.byTooltip('Minimizar').at(1));
+      await tester.pumpAndSettle();
+      expect(find.text('Verificação de paridade (pausada)'), findsNothing);
+      expect(find.text('Iniciado'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Expandir').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(Gauge), findsOneWidget);
+    });
+
+    testWidgets('the appearance screen changes the style and colour at once', (tester) async {
+      // Wide and tall enough for every style and option to be on screen.
+      tester.view.physicalSize = const Size(3000, 6000);
+      addTearDown(tester.view.reset);
+      await open(tester);
+      await tester.pumpAndSettle();
+      BuildContext here() => tester.element(find.byType(Scaffold).last);
+      expect(Design.of(here()).style, AppStyle.classic);
+
+      await tester.tap(find.byTooltip('Configurações'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Terminal'));
+      await tester.pumpAndSettle();
+      expect(Design.of(here()).style, AppStyle.terminal);
+
+      await tester.tap(find.text('Floresta'));
+      await tester.pumpAndSettle();
+      final p = Palette.of(here());
+      expect(p.accent, Palette.resolve(AppStyle.terminal, AppColor.forest, p.brightness).accent);
+
+      await tester.tap(find.text('Escuro'));
+      await tester.pumpAndSettle();
+      expect(Palette.of(here()).brightness, Brightness.dark);
+
+      await tester.tap(find.text('Barra de navegação flutuante'));
+      await tester.pumpAndSettle();
+      expect(Design.of(here()).floatingNav, isTrue);
+    });
+
+    // Every style, light and dark, on a phone, a tablet and the full screen,
+    // with a few chosen sizes: nothing may overflow.
+    for (final style in AppStyle.values) {
+      for (final mode in [AppMode.light, AppMode.dark]) {
+        testWidgets('the ${style.name} style in ${mode.name} fits every screen', (tester) async {
+          final sized = mode == AppMode.dark;
+          await open(
+            tester,
+            dashboard: () => Stream.value(sampleDashboard()),
+            prefs: Preferences(
+              style: style,
+              mode: mode,
+              density: sized ? AppDensity.compact : AppDensity.comfortable,
+              cards: sized
+                  ? const {
+                      'cpu': CardLayout(span: 3, rows: 2),
+                      'memory': CardLayout(span: 3, rows: 9),
+                      'network': CardLayout(span: 4, rows: 9),
+                      'array': CardLayout(span: 6),
+                      'disks:Parity': CardLayout(span: 6, collapsed: true),
+                      'full:cpu': CardLayout(span: 6, rows: 2),
+                      'full:network': CardLayout(span: 5, rows: 2),
+                      'full:docker': CardLayout(span: 12, rows: 9),
+                      'full:disks': CardLayout(span: 3),
+                    }
+                  : const {},
+            ),
+          );
+          addTearDown(tester.view.reset);
+          for (final size in [const Size(1080, 2340), const Size(2400, 3600)]) {
+            tester.view.physicalSize = size;
+            await tester.pumpAndSettle();
+            if (find.text('Server 1').evaluate().isNotEmpty) {
+              await tester.tap(find.text('Server 1'));
+              await tester.pumpAndSettle();
+            }
+            expect(find.text('13 %'), findsOneWidget);
+            await tester.tap(find.byTooltip('Personalizar painel'));
+            await tester.pumpAndSettle();
+            expect(find.byTooltip('Redimensionar'), findsWidgets);
+            await tester.tap(find.byTooltip('Concluir'));
+            await tester.pumpAndSettle();
+          }
+
+          tester.view.physicalSize = const Size(1080, 2340);
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Painel em tela cheia'));
+          await tester.pumpAndSettle();
+          tester.view.physicalSize = const Size(2340, 1080);
+          await tester.pumpAndSettle();
+          // Tall rows scroll; the board's own list is the outermost one.
+          await tester.scrollUntilVisible(
+            find.text('nginx-proxy'),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          // Arranging it lying down fits as well.
+          await tester.tap(find.byTooltip('Personalizar painel'));
+          await tester.pumpAndSettle();
+          expect(find.byTooltip('Redimensionar'), findsWidgets);
+          await tester.tap(find.text('Concluir'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Sair da tela cheia'));
+          await tester.pumpAndSettle();
+        });
+      }
+    }
+    testWidgets('the full-screen dashboard shows it all and keeps the screen on', (tester) async {
+      final screen = <Object?>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(ScreenAwake.channel, (call) async {
+        if (call.method == 'keepOn') screen.add(call.arguments);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(ScreenAwake.channel, null));
+      await open(tester, dashboard: () => Stream.value(sampleDashboard()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Server 1'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Painel em tela cheia'));
+      await tester.pumpAndSettle();
+      expect(find.text('13 %'), findsOneWidget);
+      expect(find.text('Ao vivo'), findsOneWidget);
+      expect(find.text('2/3'), findsOneWidget);
+      expect(find.text('nginx-proxy'), findsOneWidget);
+      expect(find.text('1/3'), findsOneWidget);
+      expect(find.text('Home Server VM'), findsOneWidget);
+      expect(find.text('58 °C'), findsOneWidget);
+      expect(find.text('máx. 58 °C'), findsOneWidget);
+      expect(screen, [true]);
+
+      await tester.tap(find.byTooltip('Sair da tela cheia'));
+      await tester.pumpAndSettle();
+      expect(screen, [true, false]);
+      expect(find.byTooltip('Personalizar painel'), findsOneWidget);
+    });
+
+    testWidgets('the full-screen board is arranged lying down, apart from the dashboard', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      addTearDown(tester.view.reset);
+      await open(tester, dashboard: () => Stream.value(sampleDashboard()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Server 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Painel em tela cheia'));
+      await tester.pumpAndSettle();
+      // A tablet lying down: room for three rows.
+      tester.view.physicalSize = const Size(3000, 1800);
+      await tester.pumpAndSettle();
+
+      Size panelOf(String text) =>
+          tester.getSize(find.ancestor(of: find.text(text), matching: find.byType(Panel)).first);
+      final cpu = panelOf('13 %');
+      final vms = panelOf('Home Server VM');
+      expect(cpu.height, moreOrLessEquals(vms.height, epsilon: 1));
+
+      await tester.tap(find.byTooltip('Personalizar painel'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Restaurar o painel'), findsOneWidget);
+      // Dragging the CPU's corner to the right widens it, and the cards
+      // beside it narrow to stay on the same row.
+      final memory = panelOf('Memória');
+      await tester.drag(find.byTooltip('Redimensionar').first, const Offset(150, 0));
+      await tester.pumpAndSettle();
+      expect(panelOf('13 %').width, greaterThan(cpu.width * 1.5));
+      expect(panelOf('Memória').width, lessThan(memory.width));
+      expect(
+        tester.getTopLeft(find.text('Memória')).dy,
+        moreOrLessEquals(tester.getTopLeft(find.text('CPU')).dy, epsilon: 1),
+      );
+
+      // The VMs made tall from the menu: their row takes more of the height.
+      await tester.tap(find.byTooltip('Tamanho do card').at(5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckedPopupMenuItem<(bool, int)>, 'Alto'));
+      await tester.pumpAndSettle();
+      expect(panelOf('Home Server VM').height, greaterThan(panelOf('13 %').height * 1.3));
+
+      // Docker hidden; it is gone once done.
+      await tester.tap(find.byTooltip('Ocultar').at(4));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Concluir'));
+      await tester.pumpAndSettle();
+      expect(find.text('nginx-proxy'), findsNothing);
+      expect(find.text('Home Server VM'), findsOneWidget);
+
+      // The dashboard keeps its own layout.
+      final prefs = ProviderScope.containerOf(tester.element(find.byType(Scaffold).last))
+          .read(preferencesProvider)
+          .value!;
+      expect((prefs.spanOf('cpu'), prefs.hidden('full:docker')), (6, true));
+      expect((prefs.spanOf('full:cpu'), prefs.spanOf('full:memory')), (5, 2));
+      expect(prefs.rowsOf('full:docker'), cardRowPresets.last);
+
+      // Restoring puts the board back as it was.
+      await tester.tap(find.byTooltip('Personalizar painel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Restaurar o painel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Concluir'));
+      await tester.pumpAndSettle();
+      expect(find.text('nginx-proxy'), findsOneWidget);
+      expect(panelOf('13 %').width, moreOrLessEquals(cpu.width, epsilon: 1));
+    });
+
+    testWidgets('turning the phone sideways opens it and upright closes it', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      addTearDown(tester.view.reset);
+      await open(tester, dashboard: () => Stream.value(sampleDashboard()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Server 1'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Sair da tela cheia'), findsNothing);
+
+      tester.view.physicalSize = const Size(2340, 1080);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Sair da tela cheia'), findsOneWidget);
+      expect(find.text('nginx-proxy'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(1080, 2340);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Sair da tela cheia'), findsNothing);
+      expect(find.byTooltip('Personalizar painel'), findsOneWidget);
     });
 
     testWidgets('a dropped connection keeps the figures and says so', (tester) async {
@@ -394,7 +839,7 @@ void main() {
       expect(find.text('Rodando (saudável) · CPU 25 % · 954 MiB'), findsOneWidget);
       expect(find.text('Parado'), findsOneWidget);
       // The dashboard's channel is closed while the Docker tab is open.
-      expect(find.text('Sistema'), findsNothing);
+      expect(find.byTooltip('Personalizar painel'), findsNothing);
 
       await tester.tap(find.text('Parados'));
       await tester.pumpAndSettle();

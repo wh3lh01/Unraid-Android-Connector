@@ -129,8 +129,8 @@ export interface ContainerStatsMonitor {
   sample(): Promise<ContainerStats[]>;
   /** Forgets the previous readings, so nothing is held while nobody watches. */
   reset(): void;
-  /** Resets once nobody has asked for a while. */
-  releaseIfIdle(): void;
+  /** Resets once nobody has asked for `idleMs`. */
+  releaseIfIdle(idleMs?: number): void;
 }
 
 const MIN_INTERVAL_MS = 1000;
@@ -216,8 +216,8 @@ export function createContainerStatsMonitor(
       previous = new Map();
       last = null;
     },
-    releaseIfIdle() {
-      if (last && !pending && now() - last.at >= STATS_IDLE_MS) this.reset();
+    releaseIfIdle(idleMs = STATS_IDLE_MS) {
+      if (last && !pending && now() - last.at >= idleMs) this.reset();
     },
   };
 }

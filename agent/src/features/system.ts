@@ -39,8 +39,11 @@ export const SystemSnapshot = Type.Object({
 
 export type SystemSnapshot = Static<typeof SystemSnapshot>;
 
-/** Rates over less than this are noise; callers get the previous snapshot. */
-const MIN_INTERVAL_MS = 1000;
+/**
+ * Rates over less than this are noise; callers get the previous snapshot. Just
+ * under the fastest pace a client may ask for (half a second).
+ */
+const MIN_INTERVAL_MS = 400;
 
 interface Sample {
   readonly at: number;

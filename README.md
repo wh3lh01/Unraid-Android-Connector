@@ -1,4 +1,4 @@
-# Unraid Agent and app
+# Unraid Pilot & Dashboard
 
 Watch and operate an Unraid 7 server from an Android phone: system, array,
 disks and SMART, Docker containers and VMs. A small agent runs on the server as

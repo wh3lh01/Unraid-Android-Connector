@@ -1,11 +1,57 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'agent_client.dart';
+import 'app_lock.dart' show clockProvider;
 import 'live.dart';
 import 'monitoring.dart';
 import 'servers.dart';
 
 export 'live.dart' show isFinal;
+
+/// The last few minutes of system figures, oldest first, for the charts.
+class SystemHistory {
+  const SystemHistory({
+    this.cpu = const [],
+    this.memory = const [],
+    this.rx = const [],
+    this.tx = const [],
+  });
+
+  /// The last 90 readings: three minutes at the default pace of two seconds,
+  /// 45 seconds at the fastest, three quarters of an hour at the slowest.
+  static const length = 90;
+
+  /// Percent.
+  final List<double> cpu;
+
+  /// Fraction of the total.
+  final List<double> memory;
+
+  /// Bytes per second over every interface.
+  final List<double> rx;
+  final List<double> tx;
+
+  static List<double> _push(List<double> list, double? value) {
+    if (value == null) return list;
+    final next = [...list, value];
+    return next.length > length ? next.sublist(next.length - length) : next;
+  }
+
+  static double? _sum(Iterable<int?> values) {
+    final known = values.whereType<int>();
+    return known.isEmpty ? null : known.fold<int>(0, (sum, value) => sum + value).toDouble();
+  }
+
+  SystemHistory add(SystemSnapshot system) => SystemHistory(
+    cpu: _push(cpu, system.cpuPercent),
+    memory: _push(
+      memory,
+      system.memoryTotalBytes > 0 ? system.memoryUsedBytes / system.memoryTotalBytes : null,
+    ),
+    rx: _push(rx, _sum(system.network.map((link) => link.rxBytesPerSecond))),
+    tx: _push(tx, _sum(system.network.map((link) => link.txBytesPerSecond))),
+  );
+}
 
 /// The latest of everything the live channel sent, kept across reconnections.
 class Dashboard implements LiveState<Dashboard> {
@@ -16,6 +62,14 @@ class Dashboard implements LiveState<Dashboard> {
     this.disks,
     this.connected = true,
   });
+
+  /// A new connection, keeping what the last one showed.
+  factory Dashboard.reconnected(Capabilities capabilities, Dashboard? previous) => Dashboard(
+    capabilities: capabilities,
+    system: previous?.system,
+    array: previous?.array,
+    disks: previous?.disks,
+  );
 
   @override
   final Capabilities capabilities;
@@ -66,18 +120,46 @@ class Dashboard implements LiveState<Dashboard> {
   }
 }
 
+/// The charts' history for one server. It outlives the screens, so turning the
+/// phone or switching tabs keeps it; every live channel adds its readings.
+class SystemHistoryNotifier extends Notifier<SystemHistory> {
+  SystemHistoryNotifier(this.serverId);
+
+  final String serverId;
+  SystemSnapshot? _last;
+  DateTime? _lastAt;
+
+  /// Readings come at least half a second apart; two channels open at once (the
+  /// tab under the full-screen dashboard) deliver each one twice within a few
+  /// milliseconds, so close ones count once.
+  static const _sameReading = Duration(milliseconds: 300);
+
+  @override
+  SystemHistory build() => const SystemHistory();
+
+  void record(SystemSnapshot system) {
+    if (identical(system, _last)) return;
+    _last = system;
+    final now = ref.read(clockProvider)();
+    final lastAt = _lastAt;
+    if (lastAt != null && now.difference(lastAt).abs() < _sameReading) return;
+    _lastAt = now;
+    state = state.add(system);
+  }
+}
+
+final systemHistoryProvider = NotifierProvider.family<SystemHistoryNotifier, SystemHistory, String>(
+  SystemHistoryNotifier.new,
+);
+
 /// Live figures for one server.
 final dashboardProvider = StreamProvider.autoDispose.family<Dashboard, String>(
-  (ref, id) => liveUpdates<Dashboard>(
-    ref,
-    id,
-    (capabilities, previous) => Dashboard(
-      capabilities: capabilities,
-      system: previous?.system,
-      array: previous?.array,
-      disks: previous?.disks,
-    ),
-  ),
+  (ref, id) => liveUpdates<Dashboard>(ref, id, Dashboard.reconnected).map((dashboard) {
+    if (dashboard.system case final system?) {
+      ref.read(systemHistoryProvider(id).notifier).record(system);
+    }
+    return dashboard;
+  }),
 );
 
 /// One SMART reading; asking again (pull to refresh) runs it again.

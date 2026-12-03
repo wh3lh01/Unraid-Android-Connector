@@ -9,6 +9,7 @@ import '../l10n/l10n.dart';
 import 'disk_widgets.dart';
 import 'error_text.dart';
 import 'format.dart';
+import 'ui.dart';
 import 'server_screen.dart' show CertificateChanged;
 
 /// One disk: what emhttp knows, live, and SMART only when asked.
@@ -39,11 +40,11 @@ class _DiskScreenState extends ConsumerState<DiskScreen> {
         _ => ListView(
           padding: const EdgeInsets.all(12),
           children: [
-            Card(child: DiskTile(disk: disk)),
-            Card(child: _Details(disk)),
+            StyledCard(child: DiskTile(disk: disk)),
+            StyledCard(child: _Details(disk)),
             const SizedBox(height: 8),
             if (!_smartRequested)
-              Card(
+              StyledCard(
                 child: ListTile(
                   leading: const Icon(Icons.health_and_safety_outlined),
                   title: Text(context.l10n.readSmart),
@@ -111,7 +112,7 @@ class _Smart extends ConsumerWidget {
         value,
         onRefresh: () => ref.invalidate(smartProvider(key)),
       ),
-      AsyncError(:final error) => Card(
+      AsyncError(:final error) => StyledCard(
         child: ListTile(
           leading: const Icon(Icons.error_outline),
           title: Text(
@@ -126,7 +127,7 @@ class _Smart extends ConsumerWidget {
           ),
         ),
       ),
-      _ => const Card(
+      _ => const StyledCard(
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Center(child: CircularProgressIndicator()),
@@ -160,7 +161,7 @@ class _SmartReportView extends StatelessWidget {
       icon: const Icon(Icons.refresh),
     );
     if (report.state != SmartState.ok) {
-      return Card(
+      return StyledCard(
         child: ListTile(
           leading: const Icon(Icons.info_outline),
           title: Text(_notRead(l10n, report.state)),
@@ -174,7 +175,7 @@ class _SmartReportView extends StatelessWidget {
         if (attribute.failed != null || const {5, 187, 197, 198, 199}.contains(attribute.id))
           attribute,
     ];
-    return Card(
+    return StyledCard(
       color: failing ? colors.errorContainer : null,
       child: Column(
         children: [

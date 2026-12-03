@@ -12,6 +12,7 @@ import '../l10n/l10n.dart';
 import 'error_text.dart';
 import 'format.dart';
 import 'server_screen.dart';
+import 'ui.dart';
 
 String describeDockerError(AppLocalizations l10n, Object error) => switch (error) {
   AgentException(statusCode: 403) => l10n.viewOnlyDevice,
@@ -40,14 +41,14 @@ String? healthLabel(AppLocalizations l10n, ContainerHealth? health) => switch (h
   null => null,
 };
 
-Color stateColor(ColorScheme colors, DockerContainer container) {
+Color stateColor(Palette p, DockerContainer container) {
   if (container.health == ContainerHealth.unhealthy || container.state == ContainerState.dead) {
-    return colors.error;
+    return p.red;
   }
   return switch (container.state) {
-    ContainerState.running => Colors.green,
-    ContainerState.paused || ContainerState.restarting => colors.tertiary,
-    _ => colors.outline,
+    ContainerState.running => p.green,
+    ContainerState.paused || ContainerState.restarting => p.amber,
+    _ => p.muted,
   };
 }
 
@@ -127,7 +128,7 @@ class _DockerTabState extends ConsumerState<DockerTab> {
                 child: Text(l10n.noContainers, textAlign: TextAlign.center),
               )
             else
-              Card(
+              StyledCard(
                 margin: const EdgeInsets.symmetric(horizontal: 12),
                 child: Column(
                   children: [
@@ -187,7 +188,6 @@ class ContainerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = Theme.of(context).colorScheme;
     final health = healthLabel(l10n, container.health);
     return ListTile(
       onTap: onTap,
@@ -199,7 +199,7 @@ class ContainerTile extends StatelessWidget {
           if (container.isRunning && stats != null) _statsLine(stats!),
         ].join(' · '),
       ),
-      trailing: Icon(Icons.circle, size: 12, color: stateColor(colors, container)),
+      trailing: StatusDot(stateColor(Palette.of(context), container)),
     );
   }
 }
@@ -288,7 +288,6 @@ class _ContainerScreenState extends ConsumerState<ContainerScreen> {
     DockerContainer container,
   ) {
     final l10n = context.l10n;
-    final colors = Theme.of(context).colorScheme;
     final stats = view.stats[container.name];
     final health = healthLabel(l10n, container.health);
     final webUi = container.webUiFor(server.url);
@@ -311,18 +310,18 @@ class _ContainerScreenState extends ConsumerState<ContainerScreen> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
       children: [
         if (!view.connected) const ReconnectingBanner(),
-        Card(
+        StyledCard(
           child: ListTile(
             leading: ContainerIcon(container: container, size: 44),
             title: Text(
               '${stateLabel(l10n, container.state)}${health == null ? '' : ' · $health'}',
-              style: TextStyle(color: stateColor(colors, container)),
+              style: TextStyle(color: stateColor(Palette.of(context), container)),
             ),
             subtitle: Text(container.image),
           ),
         ),
         if (container.isRunning)
-          Card(
+          StyledCard(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -389,7 +388,7 @@ class _ContainerScreenState extends ConsumerState<ContainerScreen> {
               label: Text(l10n.openWebUi('${webUi.host}:${webUi.port}')),
             ),
           ),
-        Card(
+        StyledCard(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
