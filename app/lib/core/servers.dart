@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'demo.dart';
 import 'server_profile.dart';
 
 /// The only place secrets are kept. Replaced by a map in tests.
@@ -58,8 +59,9 @@ class Servers extends AsyncNotifier<List<ServerProfile>> {
   }
 }
 
-/// Null once the server is removed.
+/// Null once the server is removed. The demo server is always there.
 final serverProvider = Provider.autoDispose.family<ServerProfile?, String>((ref, id) {
+  if (isDemo(id)) return demoServer;
   final servers = ref.watch(serversProvider).value ?? const <ServerProfile>[];
   return servers.where((server) => server.id == id).firstOrNull;
 });

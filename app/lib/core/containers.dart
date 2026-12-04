@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'agent_client.dart';
+import 'app_lock.dart' show clockProvider;
+import 'demo.dart';
 import 'docker.dart';
 import 'live.dart';
 import 'monitoring.dart';
@@ -68,21 +70,24 @@ class DockerView implements LiveState<DockerView> {
 /// Live while a Docker screen is open; closing them closes the socket, and the
 /// agent stops reading stats once nobody listens.
 final dockerProvider = StreamProvider.autoDispose.family<DockerView, String>(
-  (ref, id) => liveUpdates<DockerView>(
-    ref,
-    id,
-    (capabilities, previous) => DockerView(
-      capabilities: capabilities,
-      containers: previous?.containers,
-      stats: previous?.stats ?? const {},
-    ),
-  ),
+  (ref, id) => isDemo(id)
+      ? demoDockerStream(ref)
+      : liveUpdates<DockerView>(
+          ref,
+          id,
+          (capabilities, previous) => DockerView(
+            capabilities: capabilities,
+            containers: previous?.containers,
+            stats: previous?.stats ?? const {},
+          ),
+        ),
 );
 
 /// The last lines of a container's logs; refreshing asks again.
 final containerLogsProvider = FutureProvider.autoDispose
     .family<ContainerLogs, (String, String, int)>((ref, key) async {
       final (id, name, tail) = key;
+      if (isDemo(id)) return demoLogs(name, ref.read(clockProvider)());
       final server = ref.watch(serverProvider(id));
       if (server == null) throw StateError('Server removed');
       final client = AgentClient(server);
@@ -97,6 +102,7 @@ Future<ActionResult> runContainerAction(
   String name,
   ContainerAction action,
 ) async {
+  if (isDemo(id)) return ref.read(demoProvider.notifier).container(name, action);
   final server = ref.read(serverProvider(id));
   if (server == null) throw StateError('Server removed');
   final client = AgentClient(server);

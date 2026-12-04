@@ -79,8 +79,6 @@ Permissions the app asks for, for the reviewer's notes:
 
 ## App access (for the reviewer)
 
-Once the demo mode exists:
-
 ```
-The app shows a home server the user pairs with by QR code. To review it without one, tap "Try the demo" on the first screen: it opens a made-up server with every screen filled in. Turn the phone sideways for the full-screen boards.
+The app shows a home server the user pairs with by QR code. To review it without one, tap "Try the demo" on the first screen (it is also in the menu at the top right): it opens a made-up server, "Tower", with every screen filled in and nothing sent over the network. Starting or stopping its containers and VMs changes only the demo. Turn the phone sideways for the full-screen boards. "Leave the demo" in the server's menu, or Back, returns to the first screen.
 ```

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'agent_client.dart';
 import 'app_lock.dart' show clockProvider;
+import 'demo.dart';
 import 'live.dart';
 import 'monitoring.dart';
 import 'servers.dart';
@@ -146,6 +147,13 @@ class SystemHistoryNotifier extends Notifier<SystemHistory> {
     _lastAt = now;
     state = state.add(system);
   }
+
+  /// Starts over from these readings, oldest first, as the demo does.
+  void seed(Iterable<SystemSnapshot> readings) {
+    _last = null;
+    _lastAt = null;
+    state = readings.fold(const SystemHistory(), (history, system) => history.add(system));
+  }
 }
 
 final systemHistoryProvider = NotifierProvider.family<SystemHistoryNotifier, SystemHistory, String>(
@@ -154,12 +162,16 @@ final systemHistoryProvider = NotifierProvider.family<SystemHistoryNotifier, Sys
 
 /// Live figures for one server.
 final dashboardProvider = StreamProvider.autoDispose.family<Dashboard, String>(
-  (ref, id) => liveUpdates<Dashboard>(ref, id, Dashboard.reconnected).map((dashboard) {
-    if (dashboard.system case final system?) {
-      ref.read(systemHistoryProvider(id).notifier).record(system);
-    }
-    return dashboard;
-  }),
+  (ref, id) =>
+      (isDemo(id)
+              ? demoDashboardStream(ref)
+              : liveUpdates<Dashboard>(ref, id, Dashboard.reconnected))
+          .map((dashboard) {
+            if (dashboard.system case final system?) {
+              ref.read(systemHistoryProvider(id).notifier).record(system);
+            }
+            return dashboard;
+          }),
 );
 
 /// One SMART reading; asking again (pull to refresh) runs it again.
@@ -168,6 +180,7 @@ final smartProvider = FutureProvider.autoDispose.family<SmartReport, (String, St
   key,
 ) async {
   final (id, slot) = key;
+  if (isDemo(id)) return demoSmart(slot, ref.read(clockProvider)());
   final server = ref.watch(serverProvider(id));
   if (server == null) throw StateError('Server removed');
   final client = AgentClient(server);

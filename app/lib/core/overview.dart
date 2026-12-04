@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'agent_client.dart';
 import 'containers.dart';
 import 'dashboard.dart';
+import 'demo.dart';
 import 'live.dart';
 import 'vms.dart';
 
@@ -60,10 +61,12 @@ class Overview implements LiveState<Overview> {
 
 /// Live while the full-screen dashboard is open.
 final overviewProvider = StreamProvider.autoDispose.family<Overview, String>(
-  (ref, id) => liveUpdates<Overview>(ref, id, Overview.reconnected).map((overview) {
-    if (overview.dashboard.system case final system?) {
-      ref.read(systemHistoryProvider(id).notifier).record(system);
-    }
-    return overview;
-  }),
+  (ref, id) =>
+      (isDemo(id) ? demoOverviewStream(ref) : liveUpdates<Overview>(ref, id, Overview.reconnected))
+          .map((overview) {
+            if (overview.dashboard.system case final system?) {
+              ref.read(systemHistoryProvider(id).notifier).record(system);
+            }
+            return overview;
+          }),
 );

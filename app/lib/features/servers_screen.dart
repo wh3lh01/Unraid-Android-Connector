@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/demo.dart';
 import '../core/server_profile.dart';
 import '../core/servers.dart';
 import '../l10n/l10n.dart';
@@ -26,6 +27,18 @@ class ServersScreen extends ConsumerWidget {
             onPressed: () => context.push('/appearance'),
             icon: const Icon(Icons.settings_outlined),
           ),
+          PopupMenuButton<VoidCallback>(
+            onSelected: (action) => action(),
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: () => openDemo(context, ref),
+                child: ListTile(
+                  leading: const Icon(Icons.play_circle_outline),
+                  title: Text(l10n.tryDemo),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -41,6 +54,21 @@ class ServersScreen extends ConsumerWidget {
               Icon(Icons.dns_outlined, size: 48, color: p.muted),
               const SizedBox(height: 12),
               Text(l10n.noServers, style: TextStyle(color: p.muted)),
+              const SizedBox(height: 32),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  l10n.demoHint,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: p.muted),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => openDemo(context, ref),
+                icon: const Icon(Icons.play_circle_outline),
+                label: Text(l10n.tryDemo),
+              ),
             ],
           ),
         ),
@@ -86,4 +114,11 @@ class ServersScreen extends ConsumerWidget {
       },
     );
   }
+}
+
+/// Opens "Tower", the made-up server, from its first figures. Going back
+/// leaves it; nothing of it is saved.
+void openDemo(BuildContext context, WidgetRef ref) {
+  ref.read(demoProvider.notifier).start();
+  context.push('/servers/$demoServerId');
 }

@@ -27,12 +27,13 @@ new ones.
    `io.github.wh3lh01.unraidpilot`), and an ID can never change once on Play.
    Phones that installed an APK from GitHub cannot update across the change:
    they install the new app once, pair again and remove the old one.
-2. **Reviewer access.** Google reviews every feature, and a reviewer has no
-   Unraid server to pair with. Play asks for working access under
-   *App content › App access*. The practical answer is a demo mode: a "Try the
-   demo" button on the first screen that opens a made-up server like the one in
-   the screenshots. Without it the review is likely to be rejected for
-   "unable to access the app".
+2. ~~**Reviewer access.**~~ Done: the app has a demo mode. Google reviews
+   every feature, and a reviewer has no Unraid server to pair with, so Play
+   asks for working access under *App content › App access*. A "Try the demo"
+   button on the first screen (also in its menu) opens "Tower", a made-up
+   server with the screenshots' figures (`app/lib/core/demo.dart`), without any
+   network. Paste the text under *App access* in `listing.md`. It ships in the
+   first release after 0.11.0.
 3. **Name.** "Unraid" is Lime Technology's trademark. Play removes apps whose
    name suggests they are official. A name that puts the product first and the
    trademark after reads as a companion app, such as **Pilot & Dashboard for

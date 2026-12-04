@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'agent_client.dart';
+import 'demo.dart';
 import 'live.dart';
 import 'monitoring.dart';
 import 'servers.dart';
@@ -142,16 +143,22 @@ class VmView implements LiveState<VmView> {
 
 /// Live while a VM screen is open.
 final vmsProvider = StreamProvider.autoDispose.family<VmView, String>(
-  (ref, id) => liveUpdates<VmView>(
-    ref,
-    id,
-    (capabilities, previous) =>
-        VmView(capabilities: capabilities, vms: previous?.vms, stats: previous?.stats ?? const {}),
-  ),
+  (ref, id) => isDemo(id)
+      ? demoVmsStream(ref)
+      : liveUpdates<VmView>(
+          ref,
+          id,
+          (capabilities, previous) => VmView(
+            capabilities: capabilities,
+            vms: previous?.vms,
+            stats: previous?.stats ?? const {},
+          ),
+        ),
 );
 
 /// Runs the action, then reconnects the live view so it shows the new state.
 Future<VmActionResult> runVmAction(WidgetRef ref, String id, String uuid, VmAction action) async {
+  if (isDemo(id)) return ref.read(demoProvider.notifier).vm(uuid, action);
   final server = ref.read(serverProvider(id));
   if (server == null) throw StateError('Server removed');
   final client = AgentClient(server);
@@ -167,6 +174,7 @@ Future<VmActionResult> runVmAction(WidgetRef ref, String id, String uuid, VmActi
 /// most and they never change. Null when the agent cannot serve it.
 final vmIconProvider = FutureProvider.family<Uint8List?, (String, String)>((ref, key) async {
   final (id, file) = key;
+  if (isDemo(id)) return null;
   final server = ref.watch(serverProvider(id));
   if (server == null) return null;
   final client = AgentClient(server);

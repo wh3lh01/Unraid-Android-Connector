@@ -4,6 +4,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'agent_client.dart';
+import 'demo.dart';
 import 'live.dart';
 import 'monitoring.dart';
 import 'servers.dart';
@@ -14,6 +15,7 @@ bool _has(Capabilities capabilities, String feature) =>
 /// Read once per visit; it does not change while the server runs. Null from
 /// an agent older than 0.9, which does not serve it.
 final hardwareProvider = FutureProvider.autoDispose.family<Hardware?, String>((ref, id) async {
+  if (isDemo(id)) return demoHardware();
   final server = ref.watch(serverProvider(id));
   if (server == null) throw StateError('Server removed');
   final client = AgentClient(server);
@@ -60,10 +62,12 @@ class NotificationsView implements LiveState<NotificationsView> {
 }
 
 final notificationsProvider = StreamProvider.autoDispose.family<NotificationsView, String>(
-  (ref, id) => liveUpdates<NotificationsView>(
-    ref,
-    id,
-    (capabilities, previous) =>
-        NotificationsView(capabilities: capabilities, notifications: previous?.notifications),
-  ),
+  (ref, id) => isDemo(id)
+      ? Stream.value(demoNotifications())
+      : liveUpdates<NotificationsView>(
+          ref,
+          id,
+          (capabilities, previous) =>
+              NotificationsView(capabilities: capabilities, notifications: previous?.notifications),
+        ),
 );

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/containers.dart';
 import '../core/dashboard.dart';
+import '../core/demo.dart';
 import '../core/monitoring.dart';
 import '../core/pinned_http.dart';
 import '../core/preferences.dart';
@@ -74,7 +75,16 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
     final editing = _tab == 0 && ref.watch(dashboardEditingProvider);
     return Scaffold(
       appBar: AppBar(
-        title: Text(server.name),
+        title: isDemo(id)
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: Text(server.name, overflow: TextOverflow.ellipsis)),
+                  const SizedBox(width: 8),
+                  Pill(l10n.demoBadge, color: Palette.of(context).amber),
+                ],
+              )
+            : Text(server.name),
         actions: [
           NotificationBell(serverId: id),
           IconButton(
@@ -121,13 +131,19 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
                   title: Text(l10n.appearance),
                 ),
               ),
-              PopupMenuItem(
-                value: () => _remove(context, ref),
-                child: ListTile(
-                  leading: const Icon(Icons.delete_outline),
-                  title: Text(l10n.removeFromPhone),
+              if (isDemo(id))
+                PopupMenuItem(
+                  value: () => context.go('/'),
+                  child: ListTile(leading: const Icon(Icons.logout), title: Text(l10n.leaveDemo)),
+                )
+              else
+                PopupMenuItem(
+                  value: () => _remove(context, ref),
+                  child: ListTile(
+                    leading: const Icon(Icons.delete_outline),
+                    title: Text(l10n.removeFromPhone),
+                  ),
                 ),
-              ),
             ],
           ),
         ],
