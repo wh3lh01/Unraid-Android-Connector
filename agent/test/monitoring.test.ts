@@ -19,6 +19,7 @@ const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 function mutableSource(): FileSource & { set(path: string, text: string): void } {
   const overrides = new Map<string, string>();
   return {
+    ...fixtures,
     set: (path, text) => void overrides.set(path, text),
     readText: async (path) => overrides.get(path) ?? fixtures.readText(path),
   };
@@ -81,6 +82,7 @@ describe('system monitor', () => {
   test('callers within a second share one reading', async () => {
     let reads = 0;
     const source: FileSource = {
+      ...fixtures,
       readText: (path) => {
         if (path === '/proc/stat') reads++;
         return fixtures.readText(path);
@@ -267,7 +269,14 @@ describe('http', () => {
       expect((await app.inject({ url, headers: bearer(token) })).statusCode).toBe(200);
     }
     const system = (await app.inject({ url: '/v1/system', headers: bearer(token) })).json();
-    expect(Object.keys(system)).toEqual(['uptimeSeconds', 'cpu', 'memory', 'load', 'network']);
+    expect(Object.keys(system)).toEqual([
+      'uptimeSeconds',
+      'cpu',
+      'memory',
+      'temperatures',
+      'load',
+      'network',
+    ]);
     const disks = (await app.inject({ url: '/v1/disks', headers: bearer(token) })).json();
     expect(disks[1].filesystem.usedBytes).toBe(177050732 * 1024);
     const array = (await app.inject({ url: '/v1/array', headers: bearer(token) })).json();
@@ -304,7 +313,16 @@ describe('live events', () => {
     expect(messages[0]).toEqual({
       type: 'hello',
       apiVersion: '1',
-      topics: ['system', 'array', 'disks', 'containers', 'containerStats', 'vms', 'vmStats'],
+      topics: [
+        'system',
+        'array',
+        'disks',
+        'containers',
+        'containerStats',
+        'vms',
+        'vmStats',
+        'notifications',
+      ],
     });
     await new Promise((resolve) => setTimeout(resolve, 120));
     expect(messages).toHaveLength(1);

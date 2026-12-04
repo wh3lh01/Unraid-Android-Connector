@@ -302,6 +302,7 @@
                     "uptimeSeconds",
                     "cpu",
                     "memory",
+                    "temperatures",
                     "load",
                     "network"
                   ],
@@ -313,13 +314,38 @@
                       "type": "object",
                       "required": [
                         "cores",
-                        "usagePercent"
+                        "usagePercent",
+                        "threads",
+                        "mhz"
                       ],
                       "properties": {
                         "cores": {
                           "type": "integer"
                         },
                         "usagePercent": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "threads": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "mhz": {
                           "anyOf": [
                             {
                               "type": "number"
@@ -336,7 +362,12 @@
                       "required": [
                         "totalBytes",
                         "availableBytes",
-                        "usedBytes"
+                        "usedBytes",
+                        "freeBytes",
+                        "cacheBytes",
+                        "zfsBytes",
+                        "dockerBytes",
+                        "vmsBytes"
                       ],
                       "properties": {
                         "totalBytes": {
@@ -347,6 +378,74 @@
                         },
                         "usedBytes": {
                           "type": "integer"
+                        },
+                        "freeBytes": {
+                          "type": "integer"
+                        },
+                        "cacheBytes": {
+                          "type": "integer"
+                        },
+                        "zfsBytes": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "dockerBytes": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "vmsBytes": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "temperatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "chip",
+                          "kind",
+                          "label",
+                          "celsius"
+                        ],
+                        "properties": {
+                          "chip": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "cpu",
+                              "board",
+                              "gpu",
+                              "other"
+                            ],
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "celsius": {
+                            "type": "number"
+                          }
                         }
                       }
                     },
@@ -396,6 +495,513 @@
                             "anyOf": [
                               {
                                 "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or revoked credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Missing, invalid or revoked credentials",
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The device role does not allow this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The device role does not allow this",
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Too many requests",
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/hardware": {
+      "get": {
+        "operationId": "getHardware",
+        "summary": "The server: name, versions, CPU and its cores, motherboard, memory",
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hardware",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Hardware",
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "unraidVersion",
+                    "kernel",
+                    "cpu",
+                    "board",
+                    "memory"
+                  ],
+                  "properties": {
+                    "name": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "unraidVersion": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "kernel": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "cpu": {
+                      "type": "object",
+                      "required": [
+                        "model",
+                        "sockets",
+                        "cores",
+                        "threads",
+                        "maxMhz",
+                        "coreThreads"
+                      ],
+                      "properties": {
+                        "model": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sockets": {
+                          "type": "integer"
+                        },
+                        "cores": {
+                          "type": "integer"
+                        },
+                        "threads": {
+                          "type": "integer"
+                        },
+                        "maxMhz": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "coreThreads": {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "board": {
+                      "type": "object",
+                      "required": [
+                        "vendor",
+                        "name",
+                        "biosVersion",
+                        "biosDate"
+                      ],
+                      "properties": {
+                        "vendor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "biosVersion": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "biosDate": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "memory": {
+                      "type": "object",
+                      "required": [
+                        "totalBytes"
+                      ],
+                      "properties": {
+                        "totalBytes": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or revoked credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Missing, invalid or revoked credentials",
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The device role does not allow this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The device role does not allow this",
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Too many requests",
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/notifications": {
+      "get": {
+        "operationId": "getNotifications",
+        "summary": "Unraid's notifications and alerts, unread and archived; read only",
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notifications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Notifications",
+                  "type": "object",
+                  "required": [
+                    "unread",
+                    "archived"
+                  ],
+                  "properties": {
+                    "unread": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "timestamp",
+                          "event",
+                          "subject",
+                          "description",
+                          "message",
+                          "importance",
+                          "link"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "timestamp": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "event": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "importance": {
+                            "enum": [
+                              "normal",
+                              "warning",
+                              "alert",
+                              "unknown"
+                            ],
+                            "type": "string"
+                          },
+                          "link": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "archived": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "timestamp",
+                          "event",
+                          "subject",
+                          "description",
+                          "message",
+                          "importance",
+                          "link"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "timestamp": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "event": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "importance": {
+                            "enum": [
+                              "normal",
+                              "warning",
+                              "alert",
+                              "unknown"
+                            ],
+                            "type": "string"
+                          },
+                          "link": {
+                            "anyOf": [
+                              {
+                                "type": "string"
                               },
                               {
                                 "type": "null"
@@ -2595,7 +3201,8 @@
                       "state",
                       "autostart",
                       "vcpus",
-                      "memoryBytes"
+                      "memoryBytes",
+                      "icon"
                     ],
                     "properties": {
                       "uuid": {
@@ -2634,6 +3241,16 @@
                         "anyOf": [
                           {
                             "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "icon": {
+                        "anyOf": [
+                          {
+                            "type": "string"
                           },
                           {
                             "type": "null"
@@ -2976,6 +3593,138 @@
         }
       }
     },
+    "/v1/vms/icons/{file}": {
+      "get": {
+        "operationId": "getVmIcon",
+        "summary": "A VM icon from Unraid's VM manager, as PNG or JPEG",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\w[\\w .()+-]{0,100}\\.(?:png|jpe?g)$"
+            },
+            "in": "path",
+            "name": "file",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing, invalid or revoked credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Missing, invalid or revoked credentials",
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The device role does not allow this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The device role does not allow this",
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such icon",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "No such icon",
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Too many requests",
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/vms/{uuid}/{action}": {
       "post": {
         "operationId": "runVmAction",
@@ -3062,7 +3811,8 @@
                             "state",
                             "autostart",
                             "vcpus",
-                            "memoryBytes"
+                            "memoryBytes",
+                            "icon"
                           ],
                           "properties": {
                             "uuid": {
@@ -3101,6 +3851,16 @@
                               "anyOf": [
                                 {
                                   "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "icon": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
                                 },
                                 {
                                   "type": "null"

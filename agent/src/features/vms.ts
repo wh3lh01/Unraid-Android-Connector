@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { Type, type TSchema } from 'typebox';
 
-import { InvalidSourceError } from '../adapters/file-source.ts';
+import { FileTooLargeError, InvalidSourceError, type FileSource } from '../adapters/file-source.ts';
 import {
   LibvirtRefusedError,
   LibvirtUnavailableError,
@@ -9,6 +9,7 @@ import {
   runVmAction,
   sampleRunningVms,
   VM_ACTIONS,
+  VM_ICON,
   VM_UUID,
   type Virsh,
   type VmAction,
@@ -28,6 +29,8 @@ export const VmInfo = Type.Object({
   autostart: Type.Boolean(),
   vcpus: Nullable(Type.Integer()),
   memoryBytes: Nullable(Type.Integer()),
+  /** Its file name; the picture is at /v1/vms/icons/{icon}. */
+  icon: Nullable(Type.String()),
 });
 
 export const VmStats = Type.Object({
@@ -119,11 +122,16 @@ export function createVmStatsMonitor(virsh: Virsh, now: () => number = Date.now)
 // ---------------------------------------------------------------------------
 
 export interface VmDeps {
+  readonly source: FileSource;
   readonly virsh: Virsh;
   readonly vmStats: VmStatsMonitor;
 }
 
-export function registerVms(app: FastifyInstance, { virsh, vmStats }: VmDeps): void {
+/** The pictures Unraid's VM manager offers for a VM. */
+export const VM_ICON_DIR = '/usr/local/emhttp/plugins/dynamix.vm.manager/templates/images';
+const MAX_ICON_BYTES = 512 * 1024;
+
+export function registerVms(app: FastifyInstance, { source, virsh, vmStats }: VmDeps): void {
   const unavailable = {
     502: error('libvirt gave an unexpected answer'),
     503: error('The VM manager is not running'),
@@ -161,6 +169,34 @@ export function registerVms(app: FastifyInstance, { virsh, vmStats }: VmDeps): v
       },
     },
     () => libvirt(() => vmStats.sample()),
+  );
+
+  app.get<{ Params: { file: string } }>(
+    '/v1/vms/icons/:file',
+    {
+      schema: {
+        operationId: 'getVmIcon',
+        summary: "A VM icon from Unraid's VM manager, as PNG or JPEG",
+        security: [{ device: [] }],
+        params: Type.Object({ file: Type.String({ pattern: VM_ICON.source }) }),
+        response: { 404: error('No such icon'), ...ERROR_RESPONSES },
+      },
+    },
+    async ({ params: { file } }, reply) => {
+      let bytes: Buffer;
+      try {
+        bytes = await source.readBytes(`${VM_ICON_DIR}/${file}`, MAX_ICON_BYTES);
+      } catch (cause) {
+        if (cause instanceof FileTooLargeError) throw new HttpError(404, 'No such icon');
+        if ((cause as { code?: unknown }).code === 'ENOENT') throw new HttpError(404, 'No such icon');
+        throw cause;
+      }
+      return reply
+        .type(/\.png$/i.test(file) ? 'image/png' : 'image/jpeg')
+        .header('cache-control', 'private, max-age=86400')
+        .header('x-content-type-options', 'nosniff')
+        .send(bytes);
+    },
   );
 
   app.post<{ Params: { uuid: string; action: VmAction }; Querystring: { confirm?: boolean } }>(

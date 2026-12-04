@@ -11,6 +11,7 @@ import 'features/docker_screens.dart';
 import 'features/full_dashboard.dart';
 import 'features/ui.dart';
 import 'features/lock_screen.dart';
+import 'features/notifications_screen.dart';
 import 'features/pair_screen.dart';
 import 'features/server_screen.dart';
 import 'features/servers_screen.dart';
@@ -45,6 +46,10 @@ class _UnraidAppState extends ConsumerState<UnraidApp> {
               serverId: state.pathParameters['id']!,
               openedByRotation: state.uri.queryParameters['rotated'] == '1',
             ),
+          ),
+          GoRoute(
+            path: 'notifications',
+            builder: (_, state) => NotificationsScreen(serverId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'disks/:slot',

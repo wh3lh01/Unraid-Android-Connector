@@ -7,6 +7,7 @@ import '../core/dashboard.dart';
 import '../core/monitoring.dart';
 import '../core/pinned_http.dart';
 import '../core/preferences.dart';
+import '../core/server_info.dart';
 import '../core/servers.dart';
 import '../core/vms.dart';
 import '../l10n/l10n.dart';
@@ -14,6 +15,8 @@ import 'board_grid.dart';
 import 'card_bodies.dart';
 import 'disk_widgets.dart';
 import 'docker_screens.dart';
+import 'notifications_screen.dart';
+import 'resources_tab.dart';
 import 'vm_screens.dart';
 import 'error_text.dart';
 import 'format.dart';
@@ -62,6 +65,7 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
       appBar: AppBar(
         title: Text(server.name),
         actions: [
+          NotificationBell(serverId: id),
           IconButton(
             tooltip: l10n.fullDashboard,
             onPressed: () => context.push('/servers/$id/full'),
@@ -82,10 +86,19 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
             onSelected: (action) => action(),
             itemBuilder: (context) => [
               PopupMenuItem(
-                value: () => switch (_tab) {
-                  0 => ref.invalidate(dashboardProvider(id)),
-                  1 => ref.invalidate(dockerProvider(id)),
-                  _ => ref.invalidate(vmsProvider(id)),
+                value: () {
+                  ref.invalidate(notificationsProvider(id));
+                  switch (_tab) {
+                    case 0:
+                      ref.invalidate(dashboardProvider(id));
+                    case 1:
+                      ref.invalidate(dashboardProvider(id));
+                      ref.invalidate(hardwareProvider(id));
+                    case 2:
+                      ref.invalidate(dockerProvider(id));
+                    default:
+                      ref.invalidate(vmsProvider(id));
+                  }
                 },
                 child: ListTile(leading: const Icon(Icons.refresh), title: Text(l10n.reconnect)),
               ),
@@ -109,7 +122,8 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
       ),
       body: switch (_tab) {
         0 => _DashboardTab(serverId: id),
-        1 => DockerTab(serverId: id),
+        1 => ResourcesTab(serverId: id),
+        2 => DockerTab(serverId: id),
         _ => VmsTab(serverId: id),
       },
       bottomNavigationBar: AppNavBar(
@@ -117,6 +131,7 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
         onSelected: (tab) => setState(() => _tab = tab),
         items: [
           (icon: Icons.dashboard_outlined, selectedIcon: Icons.dashboard, label: l10n.tabDashboard),
+          (icon: Icons.speed_outlined, selectedIcon: Icons.speed, label: l10n.tabResources),
           (icon: Icons.widgets_outlined, selectedIcon: Icons.widgets, label: l10n.tabDocker),
           (icon: Icons.computer_outlined, selectedIcon: Icons.computer, label: l10n.tabVms),
         ],

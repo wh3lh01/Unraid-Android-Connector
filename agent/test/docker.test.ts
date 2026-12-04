@@ -88,6 +88,8 @@ describe('docker adapter', () => {
   test('autostart: missing file means none, unreadable means unknown', async () => {
     const failing = (code: string): FileSource => ({
       readText: () => Promise.reject(Object.assign(new Error(code), { code })),
+      listDir: () => Promise.reject(Object.assign(new Error(code), { code })),
+      readBytes: () => Promise.reject(Object.assign(new Error(code), { code })),
     });
     expect(await readAutostart(failing('ENOENT'))).toEqual(new Set());
     expect(await readAutostart(failing('EACCES'))).toBeNull();

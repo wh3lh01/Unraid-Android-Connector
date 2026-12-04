@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart'
-    show AlertDialog, CheckedPopupMenuItem, FilledButton, Scaffold;
+    show AlertDialog, CheckedPopupMenuItem, FilledButton, Icons, Scaffold;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unraid_app/app.dart';
 import 'package:unraid_app/core/agent_client.dart';
@@ -19,6 +20,7 @@ import 'package:unraid_app/core/pinned_http.dart';
 import 'package:unraid_app/core/preferences.dart';
 import 'package:unraid_app/features/ui.dart' show Design, Gauge, Palette, Panel;
 import 'package:unraid_app/core/screen.dart';
+import 'package:unraid_app/core/server_info.dart';
 import 'package:unraid_app/core/server_profile.dart';
 import 'package:unraid_app/core/servers.dart';
 
@@ -61,12 +63,33 @@ Dashboard sampleDashboard({bool connected = true}) => Dashboard(
       {'id': 'system', 'available': true},
       {'id': 'array', 'available': true},
       {'id': 'disks', 'available': true},
+      {'id': 'hardware', 'available': true},
+      {'id': 'notifications', 'available': true},
     ],
   }),
   system: SystemSnapshot.fromJson({
     'uptimeSeconds': 90061,
-    'cpu': {'cores': 8, 'usagePercent': 12.5},
-    'memory': {'totalBytes': 64 * _gib, 'availableBytes': 48 * _gib, 'usedBytes': 16 * _gib},
+    'cpu': {
+      'cores': 8,
+      'usagePercent': 12.5,
+      'threads': [10, 20, 30, 40, 50, 60, 70, 95],
+      'mhz': 4100,
+    },
+    'memory': {
+      'totalBytes': 64 * _gib,
+      'availableBytes': 48 * _gib,
+      'usedBytes': 16 * _gib,
+      'freeBytes': 30 * _gib,
+      'cacheBytes': 10 * _gib,
+      'zfsBytes': 8 * _gib,
+      'dockerBytes': 6 * _gib,
+      'vmsBytes': 4 * _gib,
+    },
+    'temperatures': [
+      {'chip': 'coretemp', 'kind': 'cpu', 'label': 'Package id 0', 'celsius': 61.5},
+      {'chip': 'coretemp', 'kind': 'cpu', 'label': 'Core 0', 'celsius': 58},
+      {'chip': 'nct6798', 'kind': 'board', 'label': 'SYSTIN', 'celsius': 34},
+    ],
     'load': {'one': 1.5, 'five': 1.25, 'fifteen': 1},
     'network': [
       {'name': 'eth0', 'rxBytesPerSecond': 1250000, 'txBytesPerSecond': 125000},
@@ -116,6 +139,79 @@ Dashboard sampleDashboard({bool connected = true}) => Dashboard(
               },
       }),
   ],
+);
+
+Hardware sampleHardware() => Hardware.fromJson({
+  'name': 'Tower',
+  'unraidVersion': '7.2.4',
+  'kernel': '6.12.24-Unraid',
+  'cpu': {
+    'model': 'Intel Core i7-10700',
+    'sockets': 1,
+    'cores': 4,
+    'threads': 8,
+    'maxMhz': 4800,
+    'coreThreads': [
+      [0, 4],
+      [1, 5],
+      [2, 6],
+      [3, 7],
+    ],
+  },
+  'board': {
+    'vendor': 'ASUSTeK',
+    'name': 'PRIME Z490-P',
+    'biosVersion': '2403',
+    'biosDate': '03/02/2023',
+  },
+  'memory': {'totalBytes': 64 * _gib},
+});
+
+NotificationsView sampleNotifications() => NotificationsView(
+  capabilities: sampleDashboard().capabilities,
+  notifications: ServerNotifications.fromJson({
+    'unread': [
+      {
+        'id': 'b.notify',
+        'timestamp': '2026-12-03T10:00:00.000Z',
+        'event': 'Unraid Disk 1 SMART health',
+        'subject': 'Reallocated sector count is 9',
+        'description': 'ST8000 (sdi)',
+        'message': null,
+        'importance': 'warning',
+        'link': '/Main',
+      },
+      {
+        'id': 'a.notify',
+        'timestamp': '2026-12-03T09:00:00.000Z',
+        'event': 'Unraid Status',
+        'subject': 'Array health report [PASS]',
+        'description': 'Array has 9 disks',
+        'message': null,
+        'importance': 'normal',
+        'link': null,
+      },
+    ],
+    'archived': [
+      {
+        'id': 'c.notify',
+        'timestamp': '2026-12-01T09:00:00.000Z',
+        'event': 'Unraid Parity check',
+        'subject': 'Parity check finished (0 errors)',
+        'description': 'Duration: 1 day',
+        'message': 'Average speed: 180 MB/s',
+        'importance': 'alert',
+        'link': null,
+      },
+    ],
+  }),
+);
+
+/// A one-pixel PNG, standing in for a VM icon.
+final _png = Uint8List.fromList(
+  base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  ),
 );
 
 final _failingSmart = SmartReport.fromJson({
@@ -365,6 +461,9 @@ void main() {
               Overview(dashboard: sampleDashboard(), docker: sampleDocker(), vms: sampleVms()),
             ),
           ),
+          hardwareProvider.overrideWith((_, _) async => sampleHardware()),
+          notificationsProvider.overrideWith((_, _) => Stream.value(sampleNotifications())),
+          vmIconProvider.overrideWith((_, _) async => _png),
         ],
       );
       addTearDown(container.dispose);
@@ -615,6 +714,21 @@ void main() {
             await tester.pumpAndSettle();
             expect(find.byTooltip('Redimensionar'), findsWidgets);
             await tester.tap(find.byTooltip('Concluir'));
+            await tester.pumpAndSettle();
+            // The resources and the notifications fit as well.
+            await tester.tap(find.byIcon(Icons.speed_outlined));
+            await tester.pumpAndSettle();
+            await tester.scrollUntilVisible(
+              find.textContaining(RegExp('temperaturas', caseSensitive: false)),
+              300,
+              scrollable: find.byType(Scrollable).last,
+            );
+            await tester.tap(find.byTooltip('2 notificações não lidas'));
+            await tester.pumpAndSettle();
+            expect(find.text('Reallocated sector count is 9'), findsOneWidget);
+            Navigator.of(tester.element(find.text('Reallocated sector count is 9'))).pop();
+            await tester.pumpAndSettle();
+            await tester.tap(find.byIcon(Icons.dashboard_outlined));
             await tester.pumpAndSettle();
           }
 
@@ -879,6 +993,64 @@ void main() {
       expect(find.textContaining('upstream timed out'), findsOneWidget);
     });
 
+    testWidgets('the resources tab shows the machine, each thread, memory and temperatures', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 6000);
+      addTearDown(tester.view.reset);
+      await open(tester, dashboard: () => Stream.value(sampleDashboard()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Server 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.speed_outlined));
+      await tester.pumpAndSettle();
+      // The server and its board.
+      expect(find.text('Tower'), findsOneWidget);
+      expect(find.text('ASUSTeK PRIME Z490-P'), findsOneWidget);
+      // The CPU, its cores paired as Unraid shows them, each thread's use.
+      expect(find.text('Intel Core i7-10700'), findsOneWidget);
+      expect(find.text('4 núcleos · 8 threads'), findsOneWidget);
+      expect(find.text('CPU 0 · 4'), findsOneWidget);
+      expect(find.text('CPU 3 · 7'), findsOneWidget);
+      expect(find.text('95%'), findsOneWidget);
+      expect(find.text('4,10 GHz'), findsOneWidget);
+      // Memory by who holds it; the system is what is left.
+      expect(find.text('Cache ZFS'), findsOneWidget);
+      expect(find.text('8,0 GiB'), findsOneWidget);
+      expect(find.text('Sistema'), findsOneWidget);
+      // 64 - 30 free - 10 cache - 8 ZFS - 6 Docker - 4 VMs.
+      expect(find.text('6,0 GiB'), findsNWidgets(2));
+      // The array, and the temperatures of the CPU, board and disks.
+      expect(find.text('3 discos'), findsOneWidget);
+      expect(find.text('2 de dados · 1 de paridade'), findsOneWidget);
+      expect(find.text('Package id 0'), findsOneWidget);
+      expect(find.text('61,5 °C'), findsOneWidget);
+      expect(find.text('SYSTIN'), findsOneWidget);
+      expect(find.text('em repouso'), findsWidgets);
+    });
+
+    testWidgets('the bell counts unread notifications and opens them', (tester) async {
+      tester.view.physicalSize = const Size(1080, 3000);
+      addTearDown(tester.view.reset);
+      await open(tester, dashboard: () => Stream.value(sampleDashboard()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Server 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('2'), findsOneWidget);
+      await tester.tap(find.byTooltip('2 notificações não lidas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Notificações'), findsOneWidget);
+      expect(find.text('Não lidas (2)'), findsOneWidget);
+      expect(find.text('Reallocated sector count is 9'), findsOneWidget);
+      expect(find.text('Array health report [PASS]'), findsOneWidget);
+      await tester.tap(find.text('Arquivadas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reallocated sector count is 9'), findsNothing);
+      await tester.tap(find.text('Parity check finished (0 errors)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Average speed: 180 MB/s'), findsOneWidget);
+    });
+
     testWidgets('Docker off says so instead of an error', (tester) async {
       tester.view.physicalSize = const Size(1080, 4000);
       addTearDown(tester.view.reset);
@@ -911,6 +1083,8 @@ void main() {
           ownerCheckProvider.overrideWithValue(_FakeOwner()),
           dashboardProvider.overrideWith((_, _) => Stream.value(sampleDashboard())),
           vmsProvider.overrideWith((_, _) => Stream.value(sampleVms())),
+          notificationsProvider.overrideWith((_, _) => Stream.value(sampleNotifications())),
+          vmIconProvider.overrideWith((_, _) async => _png),
         ],
       );
       addTearDown(container.dispose);
@@ -933,6 +1107,9 @@ void main() {
     testWidgets('the VMs tab lists VMs with live CPU and filters them', (tester) async {
       await openVms(tester);
       expect(find.text('1 de 3 rodando'), findsOneWidget);
+      // The VM with an icon chosen in Unraid shows it; the others a plain one.
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byIcon(Icons.computer_outlined), findsNWidgets(2));
       expect(find.text('Rodando · CPU 8,5 % · 2 vCPUs · 4,0 GiB'), findsOneWidget);
       await tester.tap(find.text('Desligadas'));
       await tester.pumpAndSettle();
@@ -1126,6 +1303,7 @@ Map<String, dynamic> _vmJson(String name, String uuid, String state) => {
   'autostart': state == 'running',
   'vcpus': 2,
   'memoryBytes': 4 * 1024 * 1024 * 1024,
+  if (name == 'Home Server VM') 'icon': 'debian.png',
 };
 
 VmView sampleVms() => VmView(

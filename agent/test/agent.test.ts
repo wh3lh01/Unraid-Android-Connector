@@ -20,6 +20,7 @@ const fixtures = createFileSource(
 /** Fixture source with some paths replaced by text or an error. */
 function withOverrides(overrides: Record<string, string | Error>): FileSource {
   return {
+    ...fixtures,
     async readText(path) {
       const override = overrides[path];
       if (override instanceof Error) throw override;
@@ -41,6 +42,9 @@ describe('adapters', () => {
     expect(await readMemoryInfo(fixtures)).toEqual({
       totalBytes: 131817372 * 1024,
       availableBytes: 110259848 * 1024,
+      freeBytes: 60123456 * 1024,
+      // Buffers + Cached + SReclaimable - Shmem
+      cacheBytes: (123456 + 45000000 + 2000000 - 1123456) * 1024,
     });
   });
 
@@ -135,6 +139,8 @@ describe('capabilities', () => {
         { id: 'disks', available: true },
         { id: 'docker', available: true },
         { id: 'vms', available: true },
+        { id: 'hardware', available: true },
+        { id: 'notifications', available: true },
       ],
     });
   });
@@ -156,6 +162,8 @@ describe('capabilities', () => {
       { id: 'disks', available: false, reason: 'unreadable' },
       { id: 'docker', available: false, reason: 'missing' },
       { id: 'vms', available: false, reason: 'missing' },
+      { id: 'hardware', available: true },
+      { id: 'notifications', available: true },
     ]);
   });
 });

@@ -14,7 +14,8 @@ import { createRateLimit } from '../src/core/rate-limit.ts';
 import { loadTlsIdentity } from '../src/core/tls.ts';
 import { createHarness, createStateDir } from './harness.ts';
 
-const source: FileSource = { readText: () => Promise.reject(new Error('no file')) };
+const noFile = () => Promise.reject(new Error('no file'));
+const source: FileSource = { readText: noFile, listDir: noFile, readBytes: noFile };
 
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 

@@ -3,6 +3,15 @@ import { Type, type Static } from 'typebox';
 
 import type { FileSource } from '../adapters/file-source.ts';
 import {
+  findSensors,
+  readDockerBytes,
+  readTemperatures,
+  readVmBytes,
+  readZfsArcBytes,
+  type Sensor,
+} from '../adapters/hardware.ts';
+import {
+  readCpuInfo,
   readCpuTimes,
   readLoadAverage,
   readMemoryInfo,
@@ -10,10 +19,12 @@ import {
   readUptimeSeconds,
   type CpuTimes,
   type InterfaceCounters,
+  type Ticks,
 } from '../adapters/proc.ts';
 import { ERROR_RESPONSES } from '../core/http.ts';
 
 const Rate = Type.Union([Type.Number(), Type.Null()]);
+const Bytes = Type.Union([Type.Integer(), Type.Null()]);
 
 export const SystemSnapshot = Type.Object({
   uptimeSeconds: Type.Integer(),
@@ -21,12 +32,32 @@ export const SystemSnapshot = Type.Object({
     cores: Type.Integer(),
     /** Null until there are two samples to compare. */
     usagePercent: Rate,
+    /** Per logical CPU, by number; null until two samples. */
+    threads: Type.Array(Rate),
+    /** The average current clock, when the kernel reports it. */
+    mhz: Rate,
   }),
   memory: Type.Object({
     totalBytes: Type.Integer(),
     availableBytes: Type.Integer(),
     usedBytes: Type.Integer(),
+    freeBytes: Type.Integer(),
+    /** Page cache and reclaimable kernel memory. */
+    cacheBytes: Type.Integer(),
+    /** Held by the ZFS cache (ARC); null without ZFS. */
+    zfsBytes: Bytes,
+    /** Held by containers and VMs for themselves; null where it cannot be told. */
+    dockerBytes: Bytes,
+    vmsBytes: Bytes,
   }),
+  temperatures: Type.Array(
+    Type.Object({
+      chip: Type.String(),
+      kind: Type.Enum(['cpu', 'board', 'gpu', 'other'], { type: 'string' }),
+      label: Type.String(),
+      celsius: Type.Number(),
+    }),
+  ),
   load: Type.Object({ one: Type.Number(), five: Type.Number(), fifteen: Type.Number() }),
   network: Type.Array(
     Type.Object({
@@ -44,6 +75,10 @@ export type SystemSnapshot = Static<typeof SystemSnapshot>;
  * under the fastest pace a client may ask for (half a second).
  */
 const MIN_INTERVAL_MS = 400;
+/** Sensors are looked for again this often, in case a driver loaded since. */
+const SENSORS_EVERY_MS = 5 * 60 * 1000;
+/** Reading every CPU's clock costs more than the rest; it changes slowly. */
+const CLOCK_EVERY_MS = 5 * 1000;
 
 interface Sample {
   readonly at: number;
@@ -53,6 +88,14 @@ interface Sample {
 
 export interface SystemMonitor {
   snapshot(): Promise<SystemSnapshot>;
+}
+
+/** The busy share of the ticks between two readings, to a tenth of a percent. */
+function busyPercent(now: Ticks, before: Ticks | undefined): number | null {
+  if (!before) return null;
+  const ticks = now.total - before.total;
+  if (ticks <= 0) return null;
+  return Math.round((1 - (now.idle - before.idle) / ticks) * 1000) / 10;
 }
 
 function perSecond(now: number, before: number | undefined, seconds: number): number | null {
@@ -73,8 +116,32 @@ export function createSystemMonitor(
   let previous: Sample | null = null;
   let last: { at: number; snapshot: SystemSnapshot } | null = null;
   let pending: Promise<SystemSnapshot> | null = null;
+  let sensors: { at: number; list: Promise<Sensor[]> } | null = null;
+  let clock: { at: number; mhz: Promise<number | null> } | null = null;
+
+  /** Neither is needed for the rest, so neither failing fails the snapshot. */
+  function sensorList(at: number): Promise<Sensor[]> {
+    if (!sensors || at - sensors.at >= SENSORS_EVERY_MS) {
+      sensors = { at, list: findSensors(source).catch(() => []) };
+    }
+    return sensors.list;
+  }
+
+  function clockMhz(at: number): Promise<number | null> {
+    if (!clock || at - clock.at >= CLOCK_EVERY_MS) {
+      clock = {
+        at,
+        mhz: readCpuInfo(source).then(
+          (info) => info.mhz,
+          () => null,
+        ),
+      };
+    }
+    return clock.mhz;
+  }
 
   async function measure(): Promise<SystemSnapshot> {
+    const at = now();
     const [uptimeSeconds, cpu, memory, load, network] = await Promise.all([
       readUptimeSeconds(source),
       readCpuTimes(source),
@@ -82,21 +149,33 @@ export function createSystemMonitor(
       readLoadAverage(source),
       readNetworkCounters(source),
     ]);
+    const [mhz, zfsBytes, dockerBytes, vmsBytes, temperatures] = await Promise.all([
+      clockMhz(at),
+      readZfsArcBytes(source),
+      readDockerBytes(source),
+      readVmBytes(source),
+      sensorList(at).then((list) => readTemperatures(source, list)),
+    ]);
     const sample: Sample = { at: now(), cpu, network };
     const before = previous;
     previous = sample;
     const seconds = before ? (sample.at - before.at) / 1000 : 0;
-    const ticks = before ? cpu.total - before.cpu.total : 0;
     const snapshot: SystemSnapshot = {
       uptimeSeconds,
       cpu: {
         cores: cpu.cores,
-        usagePercent:
-          before && ticks > 0
-            ? Math.round((1 - (cpu.idle - before.cpu.idle) / ticks) * 1000) / 10
-            : null,
+        usagePercent: busyPercent(cpu, before?.cpu),
+        threads: cpu.threads.map((ticks, index) => busyPercent(ticks, before?.cpu.threads[index])),
+        mhz,
       },
-      memory: { ...memory, usedBytes: memory.totalBytes - memory.availableBytes },
+      memory: {
+        ...memory,
+        usedBytes: memory.totalBytes - memory.availableBytes,
+        zfsBytes,
+        dockerBytes,
+        vmsBytes,
+      },
+      temperatures,
       load,
       network: network.map(({ name, rxBytes, txBytes }) => {
         const old = before?.network.find((counters) => counters.name === name);

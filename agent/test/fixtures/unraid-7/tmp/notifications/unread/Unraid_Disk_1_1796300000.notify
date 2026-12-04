@@ -1,0 +1,6 @@
+timestamp=1796300000
+event="Unraid Disk 1 SMART health [5]"
+subject="Warning [TOWER] - reallocated sector ct is 9"
+description="ST8000 (sdi)"
+importance="warning"
+link="https://evil.example/x"

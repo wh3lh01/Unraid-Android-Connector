@@ -1,0 +1,64 @@
+processor	: 0
+vendor_id	: GenuineIntel
+model name	: Intel(R) Core(TM) i7-10700  CPU @ 2.90GHz
+cpu MHz		: 3000.000
+physical id	: 0
+core id		: 0
+cpu cores	: 4
+
+processor	: 1
+vendor_id	: GenuineIntel
+model name	: Intel(R) Core(TM) i7-10700  CPU @ 2.90GHz
+cpu MHz		: 3100.000
+physical id	: 0
+core id		: 1
+cpu cores	: 4
+
+processor	: 2
+vendor_id	: GenuineIntel
+model name	: Intel(R) Core(TM) i7-10700  CPU @ 2.90GHz
+cpu MHz		: 3200.000
+physical id	: 0
+core id		: 2
+cpu cores	: 4
+
+processor	: 3
+vendor_id	: GenuineIntel
+model name	: Intel(R) Core(TM) i7-10700  CPU @ 2.90GHz
+cpu MHz		: 3300.000
+physical id	: 0
+core id		: 3
+cpu cores	: 4
+
+processor	: 4
+vendor_id	: GenuineIntel
+model name	: Intel(R) Core(TM) i7-10700  CPU @ 2.90GHz
+cpu MHz		: 3400.000
+physical id	: 0
+core id		: 0
+cpu cores	: 4
+
+processor	: 5
+vendor_id	: GenuineIntel
+model name	: Intel(R) Core(TM) i7-10700  CPU @ 2.90GHz
+cpu MHz		: 3500.000
+physical id	: 0
+core id		: 1
+cpu cores	: 4
+
+processor	: 6
+vendor_id	: GenuineIntel
+model name	: Intel(R) Core(TM) i7-10700  CPU @ 2.90GHz
+cpu MHz		: 3600.000
+physical id	: 0
+core id		: 2
+cpu cores	: 4
+
+processor	: 7
+vendor_id	: GenuineIntel
+model name	: Intel(R) Core(TM) i7-10700  CPU @ 2.90GHz
+cpu MHz		: 3700.000
+physical id	: 0
+core id		: 3
+cpu cores	: 4
+

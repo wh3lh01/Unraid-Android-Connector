@@ -121,6 +121,7 @@ class _VmsTabState extends ConsumerState<VmsTab> {
                   children: [
                     for (final vm in shown)
                       VmTile(
+                        serverId: id,
                         vm: vm,
                         stats: view.stats[vm.uuid],
                         onTap: () => context.push('/servers/$id/vms/${vm.uuid}'),
@@ -135,9 +136,41 @@ class _VmsTabState extends ConsumerState<VmsTab> {
   }
 }
 
-class VmTile extends StatelessWidget {
-  const VmTile({required this.vm, this.stats, this.onTap, super.key});
+/// The icon chosen for the VM in Unraid's VM manager, or a plain one.
+class VmIcon extends ConsumerWidget {
+  const VmIcon({required this.serverId, required this.vm, this.size = 36, super.key});
 
+  final String serverId;
+  final Vm vm;
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final file = vm.icon;
+    final bytes = file == null ? null : ref.watch(vmIconProvider((serverId, file))).value;
+    final fallback = Icon(Icons.computer_outlined, size: size * 0.85);
+    final picture = bytes == null
+        ? fallback
+        : Image.memory(
+            bytes,
+            width: size,
+            height: size,
+            fit: BoxFit.contain,
+            // A stopped VM's icon is dimmed, as in the WebUI.
+            opacity: AlwaysStoppedAnimation(vm.state == VmState.shutoff ? 0.55 : 1),
+            errorBuilder: (_, _, _) => fallback,
+          );
+    return SizedBox.square(
+      dimension: size,
+      child: Center(child: picture),
+    );
+  }
+}
+
+class VmTile extends StatelessWidget {
+  const VmTile({required this.serverId, required this.vm, this.stats, this.onTap, super.key});
+
+  final String serverId;
   final Vm vm;
   final VmStats? stats;
   final VoidCallback? onTap;
@@ -148,7 +181,7 @@ class VmTile extends StatelessWidget {
     final cpu = stats?.cpuPercent;
     return ListTile(
       onTap: onTap,
-      leading: const Icon(Icons.computer_outlined, size: 32),
+      leading: VmIcon(serverId: serverId, vm: vm),
       title: Text(vm.name, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         [
@@ -296,7 +329,7 @@ class _VmScreenState extends ConsumerState<VmScreen> {
         if (!view.connected) const ReconnectingBanner(),
         StyledCard(
           child: ListTile(
-            leading: const Icon(Icons.computer_outlined, size: 40),
+            leading: VmIcon(serverId: _id, vm: vm, size: 44),
             title: Text(
               vmStateLabel(l10n, vm.state),
               style: TextStyle(color: vmStateColor(Palette.of(context), vm.state)),

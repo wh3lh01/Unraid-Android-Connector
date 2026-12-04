@@ -2,9 +2,10 @@ import type { CommandResult, CommandRunner } from './command.ts';
 import { InvalidSourceError } from './file-source.ts';
 
 /**
- * VMs through `virsh`, run without a shell. Only lists and `domstats` are
- * read: never `dumpxml`, which holds VNC passwords and disk paths. Domains are
- * always named by UUID, so a VM name never reaches an argument list.
+ * VMs through `virsh`, run without a shell. Only lists, `domstats` and
+ * Unraid's own metadata element (the template and its icon) are read: never
+ * `dumpxml`, which holds VNC passwords and disk paths. Domains are always
+ * named by UUID, so a VM name never reaches an argument list.
  */
 export interface Virsh {
   run(args: readonly string[], timeoutMs: number): Promise<CommandResult>;
@@ -52,6 +53,8 @@ export interface Vm {
   readonly autostart: boolean;
   readonly vcpus: number | null;
   readonly memoryBytes: number | null;
+  /** The file name of the icon chosen in Unraid's VM manager. */
+  readonly icon: string | null;
 }
 
 export interface VmSample {
@@ -110,6 +113,34 @@ const int = (value: string | undefined): number | null => {
 
 const STATS_ARGS = ['--raw', '--state', '--cpu-total', '--balloon', '--vcpu'];
 
+/** An icon in the VM manager's folder: a plain file name, never a path. */
+export const VM_ICON = /^\w[\w .()+-]{0,100}\.(?:png|jpe?g)$/i;
+
+/** `<vmtemplate xmlns="unraid" name="Windows 11" icon="windows11.png" os="…"/>` */
+export function parseVmIcon(text: string): string | null {
+  const icon = /\bicon=(["'])([^"'<>]*)\1/.exec(text)?.[2];
+  return icon && VM_ICON.test(icon) ? icon : null;
+}
+
+/** An icon is chosen when the VM is created; it is asked for again now and then. */
+const ICON_KEEP_MS = 10 * 60 * 1000;
+const icons = new WeakMap<Virsh, Map<string, { at: number; icon: Promise<string | null> }>>();
+
+function vmIcon(virsh: Virsh, uuid: string): Promise<string | null> {
+  let kept = icons.get(virsh);
+  if (!kept) icons.set(virsh, (kept = new Map()));
+  const at = Date.now();
+  const known = kept.get(uuid);
+  if (known && at - known.at < ICON_KEEP_MS) return known.icon;
+  // A VM made outside the VM manager has no such element: virsh exits 1.
+  const icon = virsh.run(['metadata', '--domain', uuid, '--uri', 'unraid'], READ_TIMEOUT_MS).then(
+    (result) => (result.exitCode === 0 ? parseVmIcon(result.stdout) : null),
+    () => null,
+  );
+  kept.set(uuid, { at, icon });
+  return icon;
+}
+
 export async function listVms(virsh: Virsh): Promise<Vm[]> {
   const [names, autostart, stats] = await Promise.all([
     read(virsh, ['list', '--all', '--uuid', '--name']).then(parseUuidNames),
@@ -117,6 +148,11 @@ export async function listVms(virsh: Virsh): Promise<Vm[]> {
     read(virsh, ['domstats', ...STATS_ARGS]).then(parseDomstats),
   ]);
   const autostarting = new Set(autostart.split('\n').map((line) => line.trim()));
+  const iconOf = new Map(
+    await Promise.all(
+      [...names.keys()].map(async (uuid) => [uuid, await vmIcon(virsh, uuid)] as const),
+    ),
+  );
   const vms: Vm[] = [];
   for (const [uuid, name] of names) {
     const fields = stats.get(name);
@@ -128,6 +164,7 @@ export async function listVms(virsh: Virsh): Promise<Vm[]> {
       autostart: autostarting.has(uuid),
       vcpus: int(fields?.get('vcpu.maximum')) ?? int(fields?.get('vcpu.current')),
       memoryBytes: memoryKiB === null ? null : memoryKiB * 1024,
+      icon: iconOf.get(uuid) ?? null,
     });
   }
   if (names.size === 0 && stats.size > 0) throw new InvalidSourceError('virsh list: unreadable');

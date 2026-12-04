@@ -5,7 +5,9 @@ import { pingDocker, type DockerTransport } from '../adapters/docker.ts';
 import { readArrayState, readDisks } from '../adapters/emhttp.ts';
 import { LibvirtUnavailableError, listVms, type Virsh } from '../adapters/libvirt.ts';
 import { InvalidSourceError, type FileSource } from '../adapters/file-source.ts';
+import { probeNotifications } from './notifications.ts';
 import {
+  readCpuInfo,
   readCpuTimes,
   readLoadAverage,
   readMemoryInfo,
@@ -50,6 +52,8 @@ const PROBES: Readonly<Record<string, (sources: CapabilitySources) => Promise<un
   disks: ({ source }) => readDisks(source),
   docker: ({ docker }) => pingDocker(docker),
   vms: ({ virsh }) => listVms(virsh),
+  hardware: ({ source }) => readCpuInfo(source),
+  notifications: ({ source }) => probeNotifications(source),
 };
 
 function reasonFor(error: unknown): NonNullable<Feature['reason']> {

@@ -14,11 +14,14 @@ import type { TlsIdentity } from './core/tls.ts';
 import { registerCapabilities } from './features/capabilities.ts';
 import { registerDocker, type ContainerStatsMonitor } from './features/docker.ts';
 import { registerEvents } from './features/events.ts';
+import { registerHardware } from './features/hardware.ts';
+import { registerNotifications } from './features/notifications.ts';
 import { registerPairing } from './features/pairing.ts';
 import { registerStorage } from './features/storage.ts';
 import { registerSystem, type SystemMonitor } from './features/system.ts';
 import { registerVms, type VmStatsMonitor } from './features/vms.ts';
 import type { Virsh } from './adapters/libvirt.ts';
+import { createNotificationReader } from './adapters/notifications.ts';
 import { AGENT_VERSION } from './version.ts';
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -68,6 +71,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerCapabilities(app, deps);
   registerPairing(app, deps);
   registerSystem(app, deps.monitor);
+  registerHardware(app, deps);
+  const notifications = createNotificationReader(deps.source);
+  registerNotifications(app, notifications);
   registerStorage(app, deps);
   registerDocker(app, deps);
   registerVms(app, deps);
@@ -79,6 +85,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     containerStats: deps.containerStats,
     virsh: deps.virsh,
     vmStats: deps.vmStats,
+    notifications,
     tickMs: deps.eventTickMs,
   });
   return app;

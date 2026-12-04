@@ -1,6 +1,8 @@
 /// Virtual machines as the agent reports them, addressed by UUID.
 library;
 
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'agent_client.dart';
@@ -23,6 +25,7 @@ class Vm {
     this.autostart = false,
     this.vcpus,
     this.memoryBytes,
+    this.icon,
   });
 
   factory Vm.fromJson(Json json) => Vm(
@@ -32,6 +35,7 @@ class Vm {
     autostart: json['autostart'] as bool? ?? false,
     vcpus: _int(json['vcpus']),
     memoryBytes: _int(json['memoryBytes']),
+    icon: json['icon'] as String?,
   );
 
   final String uuid;
@@ -40,6 +44,9 @@ class Vm {
   final bool autostart;
   final int? vcpus;
   final int? memoryBytes;
+
+  /// The file name of the icon chosen in Unraid's VM manager.
+  final String? icon;
 
   bool get isRunning => state == VmState.running || state == VmState.blocked;
 
@@ -155,3 +162,19 @@ Future<VmActionResult> runVmAction(WidgetRef ref, String id, String uuid, VmActi
     ref.invalidate(vmsProvider(id));
   }
 }
+
+/// A VM icon's picture, kept while the app runs: there are a few dozen at
+/// most and they never change. Null when the agent cannot serve it.
+final vmIconProvider = FutureProvider.family<Uint8List?, (String, String)>((ref, key) async {
+  final (id, file) = key;
+  final server = ref.watch(serverProvider(id));
+  if (server == null) return null;
+  final client = AgentClient(server);
+  try {
+    return await client.vmIcon(file);
+  } catch (_) {
+    return null;
+  } finally {
+    client.close();
+  }
+});

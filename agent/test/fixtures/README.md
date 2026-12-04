@@ -31,3 +31,18 @@ from it is here. `src/adapters/libvirt-fixture.ts` turns
 `_libvirt/domains.json` (four invented VMs: running, paused, shut off, one
 whose start is refused and one name with an apostrophe) into that output;
 actions change the state in memory only.
+
+Synthetic hardware, notifications and VM icons (0.9), in the formats the
+Linux kernel and Unraid 7.2 write them; nothing here comes from the server:
+
+- `proc/cpuinfo` (an 8-thread, 4-core CPU), the extra `proc/meminfo` keys,
+  `proc/spl/kstat/zfs/arcstats`, `sys/fs/cgroup/{docker,machine}/memory.stat`,
+  `sys/class/dmi/id/*` (no serial numbers) and `sys/class/hwmon/*`, with an
+  NVMe sensor (left out: disks report through emhttp) and an unconnected
+  input reading -128 °C.
+- `tmp/notifications/{unread,archive}/*.notify` and the `[notify]` path in
+  `boot/config/plugins/dynamix/dynamix.cfg`; one notification has a link to
+  another site, which is never served.
+- `usr/local/emhttp/plugins/dynamix.vm.manager/templates/images/*.png` and a
+  `metadata` field per domain in `_libvirt/domains.json`: what
+  `virsh metadata --uri unraid` prints. One names a path, which is refused.

@@ -1705,69 +1705,74 @@ class AppNavBar extends StatelessWidget {
             elevated: true,
             child: Padding(
               padding: const EdgeInsets.all(6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final (index, item) in items.indexed)
-                    Semantics(
-                      selected: index == selected,
-                      button: true,
-                      label: item.label,
-                      child: Tooltip(
-                        message: item.label,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(pill),
-                          onTap: () => _select(context, index),
-                          child: AnimatedContainer(
-                            duration: motion,
-                            curve: Curves.easeOutBack,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: index == selected ? 18 : 16,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: index == selected
-                                  ? (d.style == AppStyle.glass
-                                        ? p.accent.withValues(alpha: 0.28)
-                                        : p.accent)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(pill),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  index == selected ? item.selectedIcon : item.icon,
-                                  size: 22,
-                                  color: index == selected
-                                      ? (d.style == AppStyle.glass ? p.text : p.onAccent)
-                                      : p.muted,
-                                ),
-                                AnimatedSize(
-                                  duration: motion,
-                                  curve: Curves.easeOutCubic,
-                                  child: index == selected
-                                      ? Padding(
-                                          padding: const EdgeInsets.only(left: 8),
-                                          child: Text(
-                                            item.label,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              color: d.style == AppStyle.glass
-                                                  ? p.text
-                                                  : p.onAccent,
+              // On a narrow phone, with a long label open, it shrinks a little
+              // rather than run off the capsule.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final (index, item) in items.indexed)
+                      Semantics(
+                        selected: index == selected,
+                        button: true,
+                        label: item.label,
+                        child: Tooltip(
+                          message: item.label,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(pill),
+                            onTap: () => _select(context, index),
+                            child: AnimatedContainer(
+                              duration: motion,
+                              curve: Curves.easeOutBack,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: index == selected ? 18 : 16,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: index == selected
+                                    ? (d.style == AppStyle.glass
+                                          ? p.accent.withValues(alpha: 0.28)
+                                          : p.accent)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(pill),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    index == selected ? item.selectedIcon : item.icon,
+                                    size: 22,
+                                    color: index == selected
+                                        ? (d.style == AppStyle.glass ? p.text : p.onAccent)
+                                        : p.muted,
+                                  ),
+                                  AnimatedSize(
+                                    duration: motion,
+                                    curve: Curves.easeOutCubic,
+                                    child: index == selected
+                                        ? Padding(
+                                            padding: const EdgeInsets.only(left: 8),
+                                            child: Text(
+                                              item.label,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                color: d.style == AppStyle.glass
+                                                    ? p.text
+                                                    : p.onAccent,
+                                              ),
                                             ),
-                                          ),
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
-                              ],
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

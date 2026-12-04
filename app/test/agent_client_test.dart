@@ -55,12 +55,48 @@ void main() {
       'disks',
       'docker',
       'vms',
+      'hardware',
+      'notifications',
     ]);
 
     await agent.revoke(server.id);
     await expectLater(
       capabilities(server),
       throwsA(isA<AgentException>().having((e) => e.isUnauthorized, 'unauthorized', true)),
+    );
+  });
+
+  test('reads the hardware, notifications and VM icons from the real agent', () async {
+    final server = await pair(await agent.invite('viewer'));
+    final client = AgentClient(server);
+    addTearDown(client.close);
+
+    final hardware = await client.hardware();
+    expect(hardware.name, 'Tower');
+    expect(hardware.cpuCores, 4);
+    expect(hardware.coreThreads.first, [0, 4]);
+    expect(hardware.boardName, 'PRIME Z490-P');
+
+    final system = await client.system();
+    expect(system.threads, hasLength(8));
+    expect(system.memory.zfsBytes, 8589934592);
+    expect(system.memory.systemBytes(system.memoryTotalBytes), greaterThan(0));
+    expect(system.cpuTemperature?.label, 'Package id 0');
+    expect(system.cpuTemperature?.celsius, 52);
+
+    final notifications = await client.notifications();
+    expect(notifications.unread, hasLength(2));
+    expect(notifications.worstUnread, Importance.warning);
+    expect(notifications.archived.single.message, 'line one\nline two');
+
+    final vms = await client.vms();
+    final home = vms.firstWhere((vm) => vm.name == 'Home Server VM');
+    expect(home.icon, 'debian.png');
+    final icon = await client.vmIcon(home.icon!);
+    expect(String.fromCharCodes(icon.sublist(1, 4)), 'PNG');
+    await expectLater(
+      client.vmIcon('missing.png'),
+      throwsA(isA<AgentException>().having((e) => e.statusCode, 'status', 404)),
     );
   });
 
@@ -302,7 +338,7 @@ void main() {
     final second = await pair(await other.invite('viewer'));
     expect(first.fingerprint, isNot(second.fingerprint));
     for (final server in [first, second, first, second]) {
-      expect((await capabilities(server)).features, hasLength(5));
+      expect((await capabilities(server)).features, hasLength(7));
     }
   });
 

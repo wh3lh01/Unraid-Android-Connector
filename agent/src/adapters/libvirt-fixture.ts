@@ -16,6 +16,8 @@ interface FixtureDomain {
   cpuNsPerCall?: number;
   /** `start` fails, as with a passed-through device that is missing. */
   refuseStart?: boolean;
+  /** Unraid's `<vmtemplate>` element; absent for a VM made outside the VM manager. */
+  metadata?: string;
 }
 
 const AFTER: Record<string, number> = {
@@ -81,6 +83,10 @@ export function createFixtureVirsh(rootDir: string): Virsh {
       }
       const target = rest[0] === '--domain' ? rest[1] : undefined;
       const domain = list.find((d) => d.uuid === target);
+      if (command === 'metadata') {
+        const asked = rest[2] === '--uri' && rest[3] === 'unraid';
+        return domain?.metadata && asked ? ok(`${domain.metadata}\n`) : { exitCode: 1, stdout: '' };
+      }
       const next = command ? AFTER[command] : undefined;
       if (!domain || next === undefined) return { exitCode: 1, stdout: '' };
       if (command === 'start' && domain.refuseStart) return { exitCode: 1, stdout: '' };

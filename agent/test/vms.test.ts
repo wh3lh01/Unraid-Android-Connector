@@ -84,6 +84,8 @@ describe('vms', () => {
         autostart: false,
         vcpus: 4,
         memoryBytes: 2 * 1024 ** 3,
+        // Its metadata names a path, which is never served.
+        icon: null,
       },
       {
         uuid: HOME,
@@ -92,9 +94,11 @@ describe('vms', () => {
         autostart: true,
         vcpus: 2,
         memoryBytes: 4 * 1024 ** 3,
+        icon: 'debian.png',
       },
-      expect.objectContaining({ name: 'Windows 11 Gaming', state: 'shutoff', vcpus: 12 }),
-      expect.objectContaining({ name: 'ZorinOS', state: 'shutoff' }),
+      expect.objectContaining({ name: 'Windows 11 Gaming', vcpus: 12, icon: 'windows11.png' }),
+      // Made outside the VM manager: no metadata.
+      expect.objectContaining({ name: 'ZorinOS', state: 'shutoff', icon: null }),
     ]);
   });
 
@@ -158,7 +162,7 @@ describe('vms http', () => {
     expect((await act(operator, ZORIN, 'start')).json().vm.state).toBe('running');
     expect((await act(operator, LAB, 'resume')).json().changed).toBe(true);
 
-    const actions = virsh.calls.filter((args) => args[0] !== 'list' && args[0] !== 'domstats');
+    const actions = virsh.calls.filter((args) => !['list', 'domstats', 'metadata'].includes(args[0]!));
     expect(actions).toEqual([
       ['suspend', '--domain', HOME],
       ['resume', '--domain', HOME],

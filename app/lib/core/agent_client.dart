@@ -98,6 +98,11 @@ class AgentClient {
   Future<SystemSnapshot> system() async =>
       SystemSnapshot.fromJson(await _send('GET', '/v1/system'));
 
+  Future<Hardware> hardware() async => Hardware.fromJson(await _send('GET', '/v1/hardware'));
+
+  Future<ServerNotifications> notifications() async =>
+      ServerNotifications.fromJson(await _send('GET', '/v1/notifications'));
+
   Future<ArrayStatus> array() async => ArrayStatus.fromJson(await _send('GET', '/v1/array'));
 
   Future<List<Disk>> disks() async => [
@@ -127,6 +132,14 @@ class AgentClient {
   Future<List<Vm>> vms() async => [
     for (final vm in await _send<List<dynamic>>('GET', '/v1/vms')) Vm.fromJson(vm as Json),
   ];
+
+  /// The picture of a VM icon the agent named; at most half a megabyte.
+  Future<Uint8List> vmIcon(String file) => _exchangeBytes(
+    'GET',
+    '/v1/vms/icons/${Uri.encodeComponent(file)}',
+    null,
+    512 * 1024,
+  ).timeout(_timeout);
 
   /// Operators only; the agent audits it. Forcing off is sent confirmed: the
   /// app asks the person first.
@@ -167,7 +180,10 @@ class AgentClient {
     int maxBytes = _maxBodyBytes,
   }) => _exchange(method, path, body, maxBytes).timeout(timeout).then((value) => value as T);
 
-  Future<Object?> _exchange(String method, String path, Object? body, int maxBytes) async {
+  Future<Object?> _exchange(String method, String path, Object? body, int maxBytes) async =>
+      jsonDecode(utf8.decode(await _exchangeBytes(method, path, body, maxBytes)));
+
+  Future<Uint8List> _exchangeBytes(String method, String path, Object? body, int maxBytes) async {
     final request = await _http.openUrl(method, _url.resolve(path));
     request.followRedirects = false;
     request.headers.set(HttpHeaders.authorizationHeader, _authorization);
@@ -185,6 +201,6 @@ class AgentClient {
       bytes.add(chunk);
       if (bytes.length > maxBytes) throw const FormatException('Response too large');
     }
-    return jsonDecode(utf8.decode(bytes.takeBytes()));
+    return bytes.takeBytes();
   }
 }

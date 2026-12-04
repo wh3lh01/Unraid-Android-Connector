@@ -1,0 +1,6 @@
+timestamp=1796200000
+event="Unraid Status"
+subject="Notice [TOWER] - array health report [PASS]"
+description="Array has 9 disks<br>(including parity &amp; pools)"
+importance="normal"
+link="/Main"

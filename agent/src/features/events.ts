@@ -8,6 +8,7 @@ import type { DeviceRegistry } from '../core/devices.ts';
 import { ERROR_RESPONSES } from '../core/http.ts';
 import { API_VERSION } from '../version.ts';
 import { listVms, type Virsh } from '../adapters/libvirt.ts';
+import type { NotificationReader } from '../adapters/notifications.ts';
 import { STATS_IDLE_MS, type ContainerStatsMonitor } from './docker.ts';
 import type { VmStatsMonitor } from './vms.ts';
 import type { SystemMonitor } from './system.ts';
@@ -35,6 +36,7 @@ export const TOPICS = [
   'containerStats',
   'vms',
   'vmStats',
+  'notifications',
 ] as const;
 type Topic = (typeof TOPICS)[number];
 const EVERY_TICK: readonly Topic[] = ['system', 'containerStats', 'vmStats'];
@@ -66,6 +68,7 @@ export interface EventsDeps {
   readonly containerStats: ContainerStatsMonitor;
   readonly virsh: Virsh;
   readonly vmStats: VmStatsMonitor;
+  readonly notifications: NotificationReader;
   readonly tickMs?: number | undefined;
 }
 
@@ -116,6 +119,7 @@ export function registerEvents(
     containerStats,
     virsh,
     vmStats,
+    notifications,
     tickMs = TICK_MS,
   }: EventsDeps,
 ): void {
@@ -132,6 +136,7 @@ export function registerEvents(
     containerStats: () => containerStats.sample(),
     vms: () => listVms(virsh),
     vmStats: () => vmStats.sample(),
+    notifications: () => notifications.read(),
   };
 
   function message(topic: Topic): Promise<string | null> {
@@ -225,7 +230,7 @@ export function registerEvents(
         operationId: 'events',
         summary:
           'Live events over WebSocket; subscribe to system, array, disks, containers, ' +
-          'containerStats, vms and vmStats',
+          'containerStats, vms, vmStats and notifications',
         security: [{ device: [] }],
         response: ERROR_RESPONSES,
       },

@@ -21,6 +21,58 @@ class NetworkRate {
   final int? txBytesPerSecond;
 }
 
+enum SensorKind { cpu, board, gpu, other }
+
+/// One of the machine's temperature sensors; disks report theirs separately.
+class Temperature {
+  const Temperature({
+    required this.chip,
+    required this.kind,
+    required this.label,
+    required this.celsius,
+  });
+
+  factory Temperature.fromJson(Json json) => Temperature(
+    chip: json['chip'] as String,
+    kind: SensorKind.values.asNameMap()[json['kind']] ?? SensorKind.other,
+    label: json['label'] as String,
+    celsius: _double(json['celsius']) ?? 0,
+  );
+
+  final String chip;
+  final SensorKind kind;
+  final String label;
+  final double celsius;
+}
+
+/// Where the memory is: what Unraid's dashboard splits it into. Each part
+/// is null where an agent older than 0.9, or the server, cannot tell.
+class MemoryParts {
+  const MemoryParts({
+    this.freeBytes,
+    this.cacheBytes,
+    this.zfsBytes,
+    this.dockerBytes,
+    this.vmsBytes,
+  });
+
+  final int? freeBytes;
+  final int? cacheBytes;
+  final int? zfsBytes;
+  final int? dockerBytes;
+  final int? vmsBytes;
+
+  /// What is left once the rest is counted: Unraid itself, its plugins and
+  /// the kernel. Null without the free figure to start from.
+  int? systemBytes(int totalBytes) {
+    final free = freeBytes;
+    if (free == null) return null;
+    final rest = [cacheBytes, zfsBytes, dockerBytes, vmsBytes].whereType<int>();
+    final system = totalBytes - free - rest.fold<int>(0, (sum, value) => sum + value);
+    return system < 0 ? 0 : system;
+  }
+}
+
 class SystemSnapshot {
   const SystemSnapshot({
     required this.uptime,
@@ -30,6 +82,10 @@ class SystemSnapshot {
     required this.memoryUsedBytes,
     required this.load,
     required this.network,
+    this.threads = const [],
+    this.mhz,
+    this.memory = const MemoryParts(),
+    this.temperatures = const [],
   });
 
   factory SystemSnapshot.fromJson(Json json) {
@@ -40,8 +96,21 @@ class SystemSnapshot {
       uptime: Duration(seconds: _int(json['uptimeSeconds']) ?? 0),
       cores: _int(cpu['cores']) ?? 0,
       cpuPercent: _double(cpu['usagePercent']),
+      threads: [for (final value in cpu['threads'] as List? ?? const []) _double(value)],
+      mhz: _int(cpu['mhz']),
       memoryTotalBytes: _int(memory['totalBytes']) ?? 0,
       memoryUsedBytes: _int(memory['usedBytes']) ?? 0,
+      memory: MemoryParts(
+        freeBytes: _int(memory['freeBytes']),
+        cacheBytes: _int(memory['cacheBytes']),
+        zfsBytes: _int(memory['zfsBytes']),
+        dockerBytes: _int(memory['dockerBytes']),
+        vmsBytes: _int(memory['vmsBytes']),
+      ),
+      temperatures: [
+        for (final entry in json['temperatures'] as List? ?? const [])
+          Temperature.fromJson(entry as Json),
+      ],
       load: [
         for (final key in ['one', 'five', 'fifteen']) _double(load[key]) ?? 0,
       ],
@@ -50,16 +119,165 @@ class SystemSnapshot {
   }
 
   final Duration uptime;
+
+  /// Logical CPUs.
   final int cores;
 
   /// Null until the agent has two readings to compare.
   final double? cpuPercent;
+
+  /// Per logical CPU, by number; empty from an agent older than 0.9.
+  final List<double?> threads;
+
+  /// The average current clock.
+  final int? mhz;
   final int memoryTotalBytes;
   final int memoryUsedBytes;
+  final MemoryParts memory;
+  final List<Temperature> temperatures;
 
   /// 1, 5 and 15 minutes.
   final List<double> load;
   final List<NetworkRate> network;
+
+  /// The CPU package, or failing that the hottest CPU sensor.
+  Temperature? get cpuTemperature {
+    final cpu = temperatures.where((sensor) => sensor.kind == SensorKind.cpu);
+    return cpu
+            .where(
+              (sensor) => RegExp('package|tctl|tdie', caseSensitive: false).hasMatch(sensor.label),
+            )
+            .firstOrNull ??
+        cpu.fold<Temperature?>(
+          null,
+          (hottest, sensor) =>
+              hottest == null || sensor.celsius > hottest.celsius ? sensor : hottest,
+        );
+  }
+}
+
+/// The machine itself, which does not change while it runs.
+class Hardware {
+  const Hardware({
+    required this.cpuSockets,
+    required this.cpuCores,
+    required this.cpuThreads,
+    required this.coreThreads,
+    required this.memoryTotalBytes,
+    this.name,
+    this.unraidVersion,
+    this.kernel,
+    this.cpuModel,
+    this.cpuMaxMhz,
+    this.boardVendor,
+    this.boardName,
+    this.biosVersion,
+    this.biosDate,
+  });
+
+  factory Hardware.fromJson(Json json) {
+    final cpu = json['cpu'] as Json;
+    final board = json['board'] as Json;
+    return Hardware(
+      name: json['name'] as String?,
+      unraidVersion: json['unraidVersion'] as String?,
+      kernel: json['kernel'] as String?,
+      cpuModel: cpu['model'] as String?,
+      cpuSockets: _int(cpu['sockets']) ?? 1,
+      cpuCores: _int(cpu['cores']) ?? 0,
+      cpuThreads: _int(cpu['threads']) ?? 0,
+      cpuMaxMhz: _int(cpu['maxMhz']),
+      coreThreads: [
+        for (final core in cpu['coreThreads'] as List)
+          [for (final thread in core as List) _int(thread) ?? 0],
+      ],
+      boardVendor: board['vendor'] as String?,
+      boardName: board['name'] as String?,
+      biosVersion: board['biosVersion'] as String?,
+      biosDate: board['biosDate'] as String?,
+      memoryTotalBytes: _int((json['memory'] as Json)['totalBytes']) ?? 0,
+    );
+  }
+
+  final String? name;
+  final String? unraidVersion;
+  final String? kernel;
+  final String? cpuModel;
+  final int cpuSockets;
+  final int cpuCores;
+  final int cpuThreads;
+  final int? cpuMaxMhz;
+
+  /// Logical CPU numbers per physical core: `[0, 4]` is CPU 0 and its sibling.
+  final List<List<int>> coreThreads;
+  final String? boardVendor;
+  final String? boardName;
+  final String? biosVersion;
+  final String? biosDate;
+  final int memoryTotalBytes;
+}
+
+enum Importance { normal, warning, alert, unknown }
+
+/// One of Unraid's notifications or alerts.
+class ServerNotification {
+  const ServerNotification({
+    required this.id,
+    required this.event,
+    required this.subject,
+    required this.description,
+    required this.importance,
+    this.timestamp,
+    this.message,
+    this.link,
+  });
+
+  factory ServerNotification.fromJson(Json json) => ServerNotification(
+    id: json['id'] as String,
+    timestamp: _date(json['timestamp']),
+    event: json['event'] as String? ?? '',
+    subject: json['subject'] as String? ?? '',
+    description: json['description'] as String? ?? '',
+    message: json['message'] as String?,
+    importance: Importance.values.asNameMap()[json['importance']] ?? Importance.unknown,
+    link: json['link'] as String?,
+  );
+
+  final String id;
+  final DateTime? timestamp;
+  final String event;
+  final String subject;
+  final String description;
+  final String? message;
+  final Importance importance;
+
+  /// A WebUI path, such as `/Main`.
+  final String? link;
+}
+
+class ServerNotifications {
+  const ServerNotifications({this.unread = const [], this.archived = const []});
+
+  factory ServerNotifications.fromJson(Json json) => ServerNotifications(
+    unread: [
+      for (final entry in json['unread'] as List) ServerNotification.fromJson(entry as Json),
+    ],
+    archived: [
+      for (final entry in json['archived'] as List) ServerNotification.fromJson(entry as Json),
+    ],
+  );
+
+  /// Newest first.
+  final List<ServerNotification> unread;
+  final List<ServerNotification> archived;
+
+  /// The most serious unread one, which colours the bell.
+  Importance? get worstUnread {
+    if (unread.isEmpty) return null;
+    if (unread.any((n) => n.importance == Importance.alert)) return Importance.alert;
+    if (unread.any((n) => n.importance == Importance.warning)) return Importance.warning;
+    return Importance.normal;
+  }
 }
 
 enum ParityStatus { idle, running, paused }
