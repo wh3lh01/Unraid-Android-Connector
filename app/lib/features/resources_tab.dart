@@ -623,10 +623,13 @@ class _StackedBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(d.style == AppStyle.terminal ? 0 : 6),
       child: SizedBox(
+        key: const Key('memory-bar'),
         height: 12,
         child: ColoredBox(
           color: p.surfaceHigh,
+          // Stretched: a part has no child to give it a height of its own.
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (index, part) in shown.indexed)
                 Expanded(

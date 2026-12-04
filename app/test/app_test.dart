@@ -1111,6 +1111,19 @@ void main() {
       expect(find.text('Sistema'), findsOneWidget);
       // 64 - 30 free - 10 cache - 8 ZFS - 6 Docker - 4 VMs.
       expect(find.text('6,0 GiB'), findsNWidgets(2));
+      // The bar draws each part across its full height, as wide as its share.
+      final bar = tester.getSize(find.byKey(const Key('memory-bar')));
+      final parts = find.descendant(
+        of: find.byKey(const Key('memory-bar')),
+        matching: find.byType(ColoredBox),
+      );
+      final sizes = [
+        for (final part in parts.evaluate().skip(1)) (part.renderObject! as RenderBox).size,
+      ];
+      expect(sizes, hasLength(6));
+      expect(sizes.every((size) => size.height == bar.height), isTrue);
+      // Free is the last part: 30 of 64 GiB.
+      expect(sizes.last.width / bar.width, closeTo(30 / 64, 0.01));
       // The array, and the temperatures of the CPU, board and disks.
       expect(find.text('3 discos'), findsOneWidget);
       expect(find.text('2 de dados · 1 de paridade'), findsOneWidget);
