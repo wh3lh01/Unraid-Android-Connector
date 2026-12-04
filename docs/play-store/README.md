@@ -22,11 +22,11 @@ new ones.
 
 ## To decide before the first upload
 
-1. **Application ID.** The app is `com.example.unraid_app`, and Play refuses any
-   `com.example` ID. It has to change (for example to
-   `io.github.wh3lh01.unraidpilot`), and an ID can never change once on Play.
-   Phones that installed an APK from GitHub cannot update across the change:
-   they install the new app once, pair again and remove the old one.
+1. ~~**Application ID.**~~ Done: `io.github.wh3lh01.unraidpilot`, from the first
+   release after 0.11.0 (it was `com.example.unraid_app`, which Play refuses).
+   It can never change once on Play. Phones that installed an APK of 0.11.0 or
+   older cannot update across the change: they install the new app once, pair
+   again and remove the old one.
 2. ~~**Reviewer access.**~~ Done: the app has a demo mode. Google reviews
    every feature, and a reviewer has no Unraid server to pair with, so Play
    asks for working access under *App content › App access*. A "Try the demo"

@@ -79,7 +79,10 @@ Download `unraid-app-<version>.apk` from the
 [latest release](https://github.com/wh3lh01/Unraid-Android-Connector/releases/latest)
 and install it (Android 7.0 or newer; allow installs from your browser or file
 manager when asked). Every release is signed with the same key, so a new one
-installs over the last. A Google Play listing is being prepared.
+installs over the last, with one exception: from the release after 0.11.0
+the app's ID is `io.github.wh3lh01.unraidpilot`, so a phone with 0.11.0 or
+older installs it as a new app, pairs again and removes the old one. A Google
+Play listing is being prepared.
 
 Open the app, tap **Pair** and scan the QR code on the plugin's settings page.
 

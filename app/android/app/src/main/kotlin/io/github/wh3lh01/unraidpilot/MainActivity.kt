@@ -1,4 +1,4 @@
-package com.example.unraid_app
+package io.github.wh3lh01.unraidpilot
 
 import android.os.Build
 import android.view.WindowManager
