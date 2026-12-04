@@ -48,12 +48,18 @@ class _UnraidAppState extends ConsumerState<UnraidApp> {
             builder: (_, state) {
               final id = state.pathParameters['id']!;
               final rotated = state.uri.queryParameters['rotated'] == '1';
-              return switch (FullView.values.asNameMap()[state.uri.queryParameters['view']]) {
-                FullView.resources => ResourcesFullScreen(serverId: id, openedByRotation: rotated),
-                FullView.docker => DockerFullScreen(serverId: id, openedByRotation: rotated),
-                FullView.vms => VmsFullScreen(serverId: id, openedByRotation: rotated),
-                _ => FullDashboardScreen(serverId: id, openedByRotation: rotated),
-              };
+              return FullScreenPager(
+                initial:
+                    FullView.values.asNameMap()[state.uri.queryParameters['view']] ??
+                    FullView.dashboard,
+                openedByRotation: rotated,
+                page: (view) => switch (view) {
+                  FullView.dashboard => FullDashboardScreen(serverId: id),
+                  FullView.resources => ResourcesFullScreen(serverId: id),
+                  FullView.docker => DockerFullScreen(serverId: id),
+                  FullView.vms => VmsFullScreen(serverId: id),
+                },
+              );
             },
           ),
           GoRoute(

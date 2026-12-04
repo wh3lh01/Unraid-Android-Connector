@@ -124,23 +124,30 @@ class _Fact extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          flex: 2,
-          child: Text(label, style: TextStyle(color: Palette.of(context).muted, fontSize: 13)),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          flex: 3,
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: const TextStyle(fontSize: 13, fontFeatures: tabular),
+    // The label keeps its words whole; the value takes the rest and wraps.
+    child: LayoutBuilder(
+      builder: (context, box) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.45),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Palette.of(context).muted, fontSize: 13),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 13, fontFeatures: tabular),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -732,21 +739,17 @@ class _ArrayPanel extends StatelessWidget {
             const SizedBox(height: 10),
             Bar(fraction: fraction, color: p.level(fraction), height: 10),
             const SizedBox(height: 6),
-            Row(
+            // Side by side when they fit, the free space below when not.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 2,
               children: [
-                Expanded(
-                  child: Text(
-                    l10n.usedOf(formatBytes(used), formatBytes(size)),
-                    style: cardCaption(context),
-                  ),
+                Text(
+                  l10n.usedOf(formatBytes(used), formatBytes(size)),
+                  style: cardCaption(context),
                 ),
-                Flexible(
-                  child: Text(
-                    l10n.freeAmount(formatBytes(free)),
-                    style: cardCaption(context),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+                Text(l10n.freeAmount(formatBytes(free)), style: cardCaption(context)),
               ],
             ),
           ],
@@ -778,7 +781,7 @@ class _PoolRow extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text(pool.slot, overflow: TextOverflow.ellipsis)),
-              Flexible(
+              Expanded(
                 flex: 2,
                 child: Text(
                   context.l10n.usedOf(formatBytes(fs.usedBytes), formatBytes(fs.sizeBytes)),
@@ -887,10 +890,9 @@ class _TemperaturePanel extends StatelessWidget {
 /// The resources lying down: the CPU and each thread, the memory and the
 /// array, the machine in full and its temperatures, side by side.
 class ResourcesFullScreen extends ConsumerWidget {
-  const ResourcesFullScreen({required this.serverId, this.openedByRotation = false, super.key});
+  const ResourcesFullScreen({required this.serverId, super.key});
 
   final String serverId;
-  final bool openedByRotation;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -900,7 +902,6 @@ class ResourcesFullScreen extends ConsumerWidget {
     final hardware = ref.watch(hardwareProvider(serverId)).value;
     final system = dashboard.value?.system;
     return FullScreenFrame(
-      openedByRotation: openedByRotation,
       header: (context, now, close) => FullScreenHeader(
         title: server?.name ?? '',
         icon: Icons.speed,

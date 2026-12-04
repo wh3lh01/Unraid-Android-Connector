@@ -21,7 +21,6 @@ import 'vm_screens.dart';
 class _GuestFullScreen extends ConsumerWidget {
   const _GuestFullScreen({
     required this.serverId,
-    required this.openedByRotation,
     required this.title,
     required this.icon,
     required this.details,
@@ -29,7 +28,6 @@ class _GuestFullScreen extends ConsumerWidget {
   });
 
   final String serverId;
-  final bool openedByRotation;
   final String title;
   final IconData icon;
   final String Function(Overview overview) details;
@@ -41,7 +39,6 @@ class _GuestFullScreen extends ConsumerWidget {
     final server = ref.watch(serverProvider(serverId));
     final overview = ref.watch(overviewProvider(serverId));
     return FullScreenFrame(
-      openedByRotation: openedByRotation,
       header: (context, now, close) => FullScreenHeader(
         title: server?.name ?? '',
         icon: icon,
@@ -292,17 +289,15 @@ int? _sum(Iterable<int?> values) {
 /// The containers lying down: their totals, a card for each running one with
 /// its CPU, memory, network and disk, and the stopped ones after them.
 class DockerFullScreen extends StatelessWidget {
-  const DockerFullScreen({required this.serverId, this.openedByRotation = false, super.key});
+  const DockerFullScreen({required this.serverId, super.key});
 
   final String serverId;
-  final bool openedByRotation;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return _GuestFullScreen(
       serverId: serverId,
-      openedByRotation: openedByRotation,
       title: l10n.tabDocker,
       icon: Icons.widgets_outlined,
       details: (overview) => switch (overview.docker.containers) {
@@ -472,17 +467,15 @@ class _ContainerCard extends StatelessWidget {
 /// The VMs lying down: what the running ones hold, then a card for each with
 /// its icon, CPU and memory.
 class VmsFullScreen extends StatelessWidget {
-  const VmsFullScreen({required this.serverId, this.openedByRotation = false, super.key});
+  const VmsFullScreen({required this.serverId, super.key});
 
   final String serverId;
-  final bool openedByRotation;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return _GuestFullScreen(
       serverId: serverId,
-      openedByRotation: openedByRotation,
       title: l10n.tabVms,
       icon: Icons.computer_outlined,
       details: (overview) => switch (overview.vms.vms) {

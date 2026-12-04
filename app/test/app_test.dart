@@ -817,6 +817,58 @@ void main() {
       expect(find.byTooltip('Personalizar painel'), findsOneWidget);
     });
 
+    testWidgets('lying down, a swipe goes from one full screen to the next', (tester) async {
+      tester.view.physicalSize = const Size(2340, 1080);
+      addTearDown(tester.view.reset);
+      await open(tester, dashboard: () => Stream.value(sampleDashboard()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Server 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Painel em tela cheia'));
+      await tester.pumpAndSettle();
+      Future<void> swipe(double dx) async {
+        await tester.fling(find.byType(PageView), Offset(dx, 0), 1500);
+        await tester.pumpAndSettle();
+      }
+
+      // The live pill, the clock and the buttons sit in the right-hand corner.
+      final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+      expect(tester.getTopRight(find.text('Ao vivo')).dx, greaterThan(width * 0.6));
+      expect(tester.getTopRight(find.byTooltip('Sair da tela cheia')).dx, greaterThan(width - 40));
+      expect(find.byTooltip('Recursos'), findsOneWidget);
+
+      // While the cards are being arranged the pages hold still.
+      await tester.tap(find.byTooltip('Personalizar painel'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Recursos'), findsNothing);
+      await swipe(-600);
+      expect(find.byTooltip('Redimensionar'), findsWidgets);
+      await tester.tap(find.text('Concluir'));
+      await tester.pumpAndSettle();
+
+      await swipe(-600);
+      expect(find.textContaining('Recursos · '), findsOneWidget);
+      expect(find.text('Hardware'), findsOneWidget);
+      await swipe(-600);
+      expect(find.textContaining('Docker · '), findsOneWidget);
+      await swipe(600);
+      expect(find.textContaining('Recursos · '), findsOneWidget);
+      // A dot goes straight to its page.
+      await tester.tap(find.byTooltip('VMs'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('VMs · '), findsOneWidget);
+      expect(find.text('Home Server VM'), findsOneWidget);
+
+      // Closing it leaves the server on the tab of the page last shown.
+      await tester.tap(find.byTooltip('Sair da tela cheia'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PageView), findsNothing);
+      // That tab's button opens its own full screen again.
+      await tester.tap(find.byTooltip('Tela cheia'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('VMs · '), findsOneWidget);
+    });
+
     testWidgets('each tab opens its own full screen, the resources with the machine in full', (
       tester,
     ) async {
@@ -1124,6 +1176,14 @@ void main() {
       expect(sizes.every((size) => size.height == bar.height), isTrue);
       // Free is the last part: 30 of 64 GiB.
       expect(sizes.last.width / bar.width, closeTo(30 / 64, 0.01));
+      // Each card's figure in its heading sits at the heading's right edge.
+      final figures = find.byKey(const Key('panel-trailing'));
+      expect(figures, findsWidgets);
+      for (final figure in figures.evaluate()) {
+        final heading = find.ancestor(of: find.byWidget(figure.widget), matching: find.byType(Row));
+        final right = tester.getTopRight(find.byWidget(figure.widget).first).dx;
+        expect(right, greaterThan(tester.getTopRight(heading.first).dx - 1));
+      }
       // The array, and the temperatures of the CPU, board and disks.
       expect(find.text('3 discos'), findsOneWidget);
       expect(find.text('2 de dados · 1 de paridade'), findsOneWidget);

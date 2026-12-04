@@ -23,10 +23,9 @@ import 'vm_screens.dart';
 /// The server at a glance, filling the screen and keeping it on: system, array,
 /// containers, VMs and disks over one live channel.
 class FullDashboardScreen extends ConsumerStatefulWidget {
-  const FullDashboardScreen({required this.serverId, this.openedByRotation = false, super.key});
+  const FullDashboardScreen({required this.serverId, super.key});
 
   final String serverId;
-  final bool openedByRotation;
 
   @override
   ConsumerState<FullDashboardScreen> createState() => _FullDashboardScreenState();
@@ -49,10 +48,11 @@ class _FullDashboardScreenState extends ConsumerState<FullDashboardScreen> {
     void toggleEditing() {
       Design.of(context).tick();
       setState(() => _editing = !_editing);
+      // The pages hold still while the cards are moved.
+      context.getInheritedWidgetOfExactType<FullScreenScope>()?.onLock(_editing);
     }
 
     return FullScreenFrame(
-      openedByRotation: widget.openedByRotation,
       header: (context, now, close) => FullScreenHeader(
         title: server?.name ?? '',
         details: _editing ? l10n.customizeHint : details,

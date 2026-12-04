@@ -83,6 +83,13 @@ jobs:
             --build-name "${{ steps.version.outputs.version }}" \
             --build-number "${{ steps.version.outputs.build }}"
           cp build/app/outputs/flutter-apk/app-release.apk "../dist-plugin/unraid-app-${{ steps.version.outputs.version }}.apk"
+      - name: App bundle for Google Play
+        working-directory: app
+        run: |
+          flutter build appbundle --release \
+            --build-name "${{ steps.version.outputs.version }}" \
+            --build-number "${{ steps.version.outputs.build }}"
+          cp build/app/outputs/bundle/release/app-release.aab "../dist-plugin/unraid-app-${{ steps.version.outputs.version }}.aab"
       - name: Forget the key
         if: always()
         run: rm -f app/android/key.properties "$RUNNER_TEMP/release.jks"

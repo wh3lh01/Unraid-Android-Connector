@@ -1053,7 +1053,16 @@ class Panel extends StatelessWidget {
                       style: headingStyle,
                     ),
                   ),
-                  if (trailing != null) ...[const SizedBox(width: 6), Flexible(child: trailing!)],
+                  // Held to the right edge: a Flexible here would split the
+                  // free space with the title and leave it in the middle.
+                  if (trailing != null) ...[
+                    const SizedBox(width: 6),
+                    ConstrainedBox(
+                      key: const Key('panel-trailing'),
+                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.5),
+                      child: trailing!,
+                    ),
+                  ],
                   ...controls,
                 ],
               ),

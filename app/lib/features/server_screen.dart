@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,8 +52,16 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
     _orientation = orientation;
     if (!turnedSideways || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.push('/servers/$id/full?view=${fullViewForTab(_tab).name}&rotated=1');
+      if (mounted) unawaited(_openFull(rotated: true));
     });
+  }
+
+  /// Opens the open tab's full screen; the tab follows the page it was left on.
+  Future<void> _openFull({bool rotated = false}) async {
+    final page = await context.push<int>(
+      '/servers/$id/full?view=${fullViewForTab(_tab).name}${rotated ? '&rotated=1' : ''}',
+    );
+    if (mounted && page != null && page != _tab) setState(() => _tab = page);
   }
 
   @override
@@ -70,7 +80,7 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
           IconButton(
             // Each tab has its own, lying down.
             tooltip: _tab == 0 ? l10n.fullDashboard : l10n.fullScreen,
-            onPressed: () => context.push('/servers/$id/full?view=${fullViewForTab(_tab).name}'),
+            onPressed: _openFull,
             icon: const Icon(Icons.fullscreen),
           ),
           if (_tab == 0)
