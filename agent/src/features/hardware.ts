@@ -8,6 +8,7 @@ import { readCpuInfo, readMemoryInfo } from '../adapters/proc.ts';
 import { ERROR_RESPONSES } from '../core/http.ts';
 
 const Text = Type.Union([Type.String(), Type.Null()]);
+const Size = Type.Union([Type.Integer(), Type.Null()]);
 
 export const Hardware = Type.Object({
   /** As Unraid names the server, else the host name. */
@@ -20,9 +21,17 @@ export const Hardware = Type.Object({
     cores: Type.Integer(),
     threads: Type.Integer(),
     maxMhz: Type.Union([Type.Integer(), Type.Null()]),
+    minMhz: Type.Union([Type.Integer(), Type.Null()]),
+    /** What one core sees, in KiB; L3 is usually shared by every core. */
+    cacheKiB: Type.Object({ l1d: Size, l1i: Size, l2: Size, l3: Size }),
+    virtualization: Type.Union([Type.Literal('VT-x'), Type.Literal('AMD-V'), Type.Null()]),
+    /** Devices can be passed through to VMs. */
+    iommu: Type.Boolean(),
     /** Logical CPU numbers per physical core, as Unraid pairs them. */
     coreThreads: Type.Array(Type.Array(Type.Integer())),
   }),
+  /** The whole machine as its firmware names it, when the maker filled it in. */
+  system: Type.Object({ vendor: Text, name: Text }),
   board: Type.Object({
     vendor: Text,
     name: Text,
@@ -57,8 +66,13 @@ async function readHardware(source: FileSource): Promise<Hardware> {
       cores: cpu.coreThreads.length,
       threads: cpu.coreThreads.reduce((sum, threads) => sum + threads.length, 0),
       maxMhz: machine.cpuMaxMhz,
+      minMhz: machine.cpuMinMhz,
+      cacheKiB: { ...machine.cacheKiB },
+      virtualization: cpu.virtualization,
+      iommu: machine.iommu,
       coreThreads: cpu.coreThreads.map((threads) => [...threads]),
     },
+    system: { vendor: machine.systemVendor, name: machine.systemName },
     board: {
       vendor: machine.boardVendor,
       name: machine.boardName,

@@ -615,6 +615,7 @@
                     "unraidVersion",
                     "kernel",
                     "cpu",
+                    "system",
                     "board",
                     "memory"
                   ],
@@ -657,6 +658,10 @@
                         "cores",
                         "threads",
                         "maxMhz",
+                        "minMhz",
+                        "cacheKiB",
+                        "virtualization",
+                        "iommu",
                         "coreThreads"
                       ],
                       "properties": {
@@ -689,6 +694,89 @@
                             }
                           ]
                         },
+                        "minMhz": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "cacheKiB": {
+                          "type": "object",
+                          "required": [
+                            "l1d",
+                            "l1i",
+                            "l2",
+                            "l3"
+                          ],
+                          "properties": {
+                            "l1d": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "l1i": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "l2": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "l3": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "virtualization": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "VT-x"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "AMD-V"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "iommu": {
+                          "type": "boolean"
+                        },
                         "coreThreads": {
                           "type": "array",
                           "items": {
@@ -697,6 +785,35 @@
                               "type": "integer"
                             }
                           }
+                        }
+                      }
+                    },
+                    "system": {
+                      "type": "object",
+                      "required": [
+                        "vendor",
+                        "name"
+                      ],
+                      "properties": {
+                        "vendor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       }
                     },

@@ -156,6 +156,18 @@ class SystemSnapshot {
   }
 }
 
+/// The caches one core sees, in KiB; L3 is usually shared by every core.
+class CpuCaches {
+  const CpuCaches({this.l1d, this.l1i, this.l2, this.l3});
+
+  final int? l1d;
+  final int? l1i;
+  final int? l2;
+  final int? l3;
+
+  bool get isEmpty => l1d == null && l1i == null && l2 == null && l3 == null;
+}
+
 /// The machine itself, which does not change while it runs.
 class Hardware {
   const Hardware({
@@ -169,6 +181,12 @@ class Hardware {
     this.kernel,
     this.cpuModel,
     this.cpuMaxMhz,
+    this.cpuMinMhz,
+    this.cache = const CpuCaches(),
+    this.virtualization,
+    this.iommu,
+    this.systemVendor,
+    this.systemName,
     this.boardVendor,
     this.boardName,
     this.biosVersion,
@@ -178,6 +196,8 @@ class Hardware {
   factory Hardware.fromJson(Json json) {
     final cpu = json['cpu'] as Json;
     final board = json['board'] as Json;
+    final cache = cpu['cacheKiB'];
+    final system = json['system'];
     return Hardware(
       name: json['name'] as String?,
       unraidVersion: json['unraidVersion'] as String?,
@@ -187,6 +207,19 @@ class Hardware {
       cpuCores: _int(cpu['cores']) ?? 0,
       cpuThreads: _int(cpu['threads']) ?? 0,
       cpuMaxMhz: _int(cpu['maxMhz']),
+      cpuMinMhz: _int(cpu['minMhz']),
+      cache: cache is Json
+          ? CpuCaches(
+              l1d: _int(cache['l1d']),
+              l1i: _int(cache['l1i']),
+              l2: _int(cache['l2']),
+              l3: _int(cache['l3']),
+            )
+          : const CpuCaches(),
+      virtualization: cpu['virtualization'] as String?,
+      iommu: cpu['iommu'] as bool?,
+      systemVendor: system is Json ? system['vendor'] as String? : null,
+      systemName: system is Json ? system['name'] as String? : null,
       coreThreads: [
         for (final core in cpu['coreThreads'] as List)
           [for (final thread in core as List) _int(thread) ?? 0],
@@ -207,6 +240,18 @@ class Hardware {
   final int cpuCores;
   final int cpuThreads;
   final int? cpuMaxMhz;
+  final int? cpuMinMhz;
+  final CpuCaches cache;
+
+  /// `VT-x` or `AMD-V`; null when the CPU has neither, or the agent is older than 0.10.
+  final String? virtualization;
+
+  /// Devices can be passed through to VMs; null from an agent older than 0.10.
+  final bool? iommu;
+
+  /// The whole machine, when its maker named it.
+  final String? systemVendor;
+  final String? systemName;
 
   /// Logical CPU numbers per physical core: `[0, 4]` is CPU 0 and its sibling.
   final List<List<int>> coreThreads;

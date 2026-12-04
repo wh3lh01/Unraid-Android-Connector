@@ -6,10 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import '../core/dashboard.dart';
 import '../core/monitoring.dart';
 import '../core/server_info.dart';
+import '../core/servers.dart';
 import '../l10n/l10n.dart';
 import 'card_bodies.dart';
 import 'disk_widgets.dart';
 import 'format.dart';
+import 'full_screen.dart';
 import 'server_screen.dart';
 import 'ui.dart';
 
@@ -81,16 +83,36 @@ class _Resources extends StatelessWidget {
   }
 }
 
-/// A panel in the list, spaced like the dashboard's.
-Widget _section({
-  required String title,
-  required IconData icon,
-  Widget? trailing,
-  required Widget child,
-}) => Padding(
-  padding: const EdgeInsets.only(bottom: 12),
-  child: Panel(title: title, icon: icon, trailing: trailing, child: child),
-);
+/// Set over the full screen's panels: each fills its share of the screen and
+/// scrolls inside, instead of taking its place in a list.
+class _Filling extends InheritedWidget {
+  const _Filling({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Filling>() != null;
+
+  @override
+  bool updateShouldNotify(_Filling oldWidget) => false;
+}
+
+/// A panel in the list, spaced like the dashboard's; or on the full screen,
+/// one that fills its place.
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.icon, this.trailing, required this.child});
+
+  final String title;
+  final IconData icon;
+  final Widget? trailing;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _Filling.of(context)
+      ? FullPanel(title: title, icon: icon, trailing: trailing, child: child)
+      : Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Panel(title: title, icon: icon, trailing: trailing, child: child),
+        );
+}
 
 /// A label and its value, on one line.
 class _Fact extends StatelessWidget {
@@ -140,7 +162,7 @@ class _ServerPanel extends StatelessWidget {
     final version = hardware?.unraidVersion ?? dashboard.array?.version;
     final board = [?hardware?.boardVendor, ?hardware?.boardName].join(' ');
     final bios = [?hardware?.biosVersion, ?hardware?.biosDate].join(' · ');
-    return _section(
+    return _Section(
       title: l10n.sectionServer,
       icon: Icons.dns_outlined,
       trailing: Pill(
@@ -196,7 +218,8 @@ class _CpuPanel extends StatelessWidget {
         : [
             for (var index = 0; index < threads.length; index++) [index],
           ];
-    return _section(
+    if (_Filling.of(context)) return _fullCpu(context, cores);
+    return _Section(
       title: l10n.cpu,
       icon: Icons.memory,
       trailing: temperature == null
@@ -215,21 +238,28 @@ class _CpuPanel extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      cpu == null ? '…' : formatPercent(cpu),
-                      style: d.figure(p, 34).copyWith(color: p.level((cpu ?? 0) / 100)),
+                // Shrinks rather than push the chart off a narrow panel.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          cpu == null ? '…' : formatPercent(cpu),
+                          style: d.figure(p, 34).copyWith(color: p.level((cpu ?? 0) / 100)),
+                        ),
+                        Text(
+                          hardware == null
+                              ? l10n.threads(system.cores)
+                              : l10n.coresThreads(hardware.cpuCores, hardware.cpuThreads),
+                          style: cardCaption(context),
+                        ),
+                      ],
                     ),
-                    Text(
-                      hardware == null
-                          ? l10n.threads(system.cores)
-                          : l10n.coresThreads(hardware.cpuCores, hardware.cpuThreads),
-                      style: cardCaption(context),
-                    ),
-                  ],
+                  ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -272,6 +302,86 @@ class _CpuPanel extends StatelessWidget {
             Text(l10n.perThread, style: d.heading(p)),
             const SizedBox(height: 8),
             _ThreadGrid(cores: cores, threads: threads),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The CPU lying down: the threads come first, with the figures that
+/// matter in one line above them and the clock and load beside.
+extension on _CpuPanel {
+  Widget _fullCpu(BuildContext context, List<List<int>> cores) {
+    final p = Palette.of(context);
+    final d = Design.of(context);
+    final l10n = context.l10n;
+    final cpu = system.cpuPercent;
+    final temperature = system.cpuTemperature;
+    final hardware = this.hardware;
+    final caption = cardCaption(context);
+    final load = system.load.map((value) => formatDecimal(value, 2)).join(' / ');
+    return _Section(
+      title: l10n.cpu,
+      icon: Icons.memory,
+      trailing: temperature == null
+          ? null
+          : Pill(
+              '${formatDecimal(temperature.celsius, 0)} °C',
+              color: _sensorColor(p, temperature) ?? p.green,
+            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 52,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          cpu == null ? '…' : formatPercent(cpu),
+                          style: d.figure(p, 30).copyWith(color: p.level((cpu ?? 0) / 100)),
+                        ),
+                        Text(
+                          [
+                            if (hardware != null)
+                              l10n.coresThreads(hardware.cpuCores, hardware.cpuThreads)
+                            else
+                              l10n.threads(system.cores),
+                            if (system.mhz case final mhz?) '${formatDecimal(mhz / 1000, 2)} GHz',
+                          ].join(' · '),
+                          style: caption,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Sparkline(
+                    lines: [(history.cpu, p.accent)],
+                    capacity: SystemHistory.length,
+                    max: 100,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(l10n.load(load), style: caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (system.threads.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(l10n.perThread, style: d.heading(p)),
+            const SizedBox(height: 4),
+            _ThreadGrid(cores: cores, threads: system.threads),
           ],
         ],
       ),
@@ -412,6 +522,29 @@ class _CoreRow extends StatelessWidget {
   }
 }
 
+/// A label and its figure on one line. In a narrow panel the label is cut
+/// short first, and the figure shrinks only when it alone would not fit.
+class _LabelValue extends StatelessWidget {
+  const _LabelValue({required this.label, required this.value});
+
+  final String label;
+  final Widget value;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Row(
+      children: [
+        Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        const SizedBox(width: 6),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: math.max(0, box.maxWidth * 0.7 - 6)),
+          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: value),
+        ),
+      ],
+    ),
+  );
+}
+
 // ---------------------------------------------------------------------------
 
 typedef _Part = ({String label, int bytes, Color color});
@@ -442,7 +575,7 @@ class _MemoryPanel extends StatelessWidget {
       if (memory.freeBytes case final bytes?)
         (label: l10n.memFree, bytes: bytes, color: p.surfaceHigh),
     ];
-    return _section(
+    return _Section(
       title: l10n.memory,
       icon: Icons.developer_board,
       trailing: Pill(formatPercent(used * 100), color: p.level(used, base: p.accent3)),
@@ -537,10 +670,14 @@ class _Legend extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(child: Text(part.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  Text(
-                    formatMemory(part.bytes),
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: tabular),
+                  Expanded(
+                    child: _LabelValue(
+                      label: part.label,
+                      value: Text(
+                        formatMemory(part.bytes),
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: tabular),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -576,7 +713,7 @@ class _ArrayPanel extends StatelessWidget {
       for (final disk in disks)
         if (disk.type == 'Cache' && disk.filesystem != null) disk,
     ];
-    return _section(
+    return _Section(
       title: l10n.sectionArray,
       icon: Icons.storage,
       trailing: size > 0 ? Pill(formatPercent(fraction * 100), color: p.level(fraction)) : null,
@@ -695,21 +832,19 @@ class _TemperaturePanel extends StatelessWidget {
     ];
     Widget row(String label, String value, Color? color) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-          Text(
-            value,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: color ?? p.green,
-              fontFeatures: tabular,
-            ),
+      child: _LabelValue(
+        label: label,
+        value: Text(
+          value,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: color ?? p.green,
+            fontFeatures: tabular,
           ),
-        ],
+        ),
       ),
     );
-    return _section(
+    return _Section(
       title: l10n.sectionTemperatures,
       icon: Icons.thermostat,
       child: Column(
@@ -736,6 +871,216 @@ class _TemperaturePanel extends StatelessWidget {
                   '${disk.temperatureCelsius} °C',
                   temperatureColor(colors, disk.temperatureCelsius),
                 ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Full screen
+
+/// The resources lying down: the CPU and each thread, the memory and the
+/// array, the machine in full and its temperatures, side by side.
+class ResourcesFullScreen extends ConsumerWidget {
+  const ResourcesFullScreen({required this.serverId, this.openedByRotation = false, super.key});
+
+  final String serverId;
+  final bool openedByRotation;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final server = ref.watch(serverProvider(serverId));
+    final dashboard = ref.watch(dashboardProvider(serverId));
+    final hardware = ref.watch(hardwareProvider(serverId)).value;
+    final system = dashboard.value?.system;
+    return FullScreenFrame(
+      openedByRotation: openedByRotation,
+      header: (context, now, close) => FullScreenHeader(
+        title: server?.name ?? '',
+        icon: Icons.speed,
+        details: [
+          l10n.tabResources,
+          ?hardware?.cpuModel,
+          if (system != null) l10n.uptime(formatDuration(system.uptime)),
+        ].join(' · '),
+        connected: dashboard.value?.connected ?? true,
+        now: now,
+        onClose: close,
+      ),
+      body: server == null
+          ? Center(child: Text(l10n.serverRemoved))
+          : liveBody(
+              dashboard,
+              onRetry: () {
+                ref.invalidate(dashboardProvider(serverId));
+                ref.invalidate(hardwareProvider(serverId));
+              },
+              builder: (dashboard) => _Filling(
+                child: _FullResources(
+                  dashboard: dashboard,
+                  hardware: hardware,
+                  history: ref.watch(systemHistoryProvider(serverId)),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+class _FullResources extends StatelessWidget {
+  const _FullResources({required this.dashboard, required this.hardware, required this.history});
+
+  final Dashboard dashboard;
+  final Hardware? hardware;
+  final SystemHistory history;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final system = dashboard.system;
+    final disks = dashboard.disks;
+    const gap = SizedBox.square(dimension: 10);
+    Widget waiting(String title, IconData icon) => FullPanel(
+      title: title,
+      icon: icon,
+      scroll: false,
+      child: const Center(child: CircularProgressIndicator()),
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 5,
+          child: system == null
+              ? waiting(l10n.cpu, Icons.memory)
+              : _CpuPanel(system: system, hardware: hardware, history: history),
+        ),
+        gap,
+        Expanded(
+          flex: 4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 3,
+                child: system == null
+                    ? waiting(l10n.memory, Icons.developer_board)
+                    : _MemoryPanel(system: system),
+              ),
+              gap,
+              Expanded(
+                flex: 2,
+                child: disks == null
+                    ? waiting(l10n.sectionArray, Icons.storage)
+                    : _ArrayPanel(disks: disks),
+              ),
+            ],
+          ),
+        ),
+        gap,
+        Expanded(
+          flex: 4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 3,
+                child: _HardwarePanel(dashboard: dashboard, hardware: hardware),
+              ),
+              gap,
+              Expanded(
+                flex: 2,
+                child: system == null
+                    ? waiting(l10n.sectionTemperatures, Icons.thermostat)
+                    : _TemperaturePanel(system: system, disks: disks ?? const []),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// `L1 32 + 32 KiB · L2 256 KiB · L3 16 MiB`, leaving out what is unknown.
+String _caches(CpuCaches cache) {
+  // Caches come in whole sizes: `32 KiB`, `16 MiB`.
+  String size(int kib) => switch (kib) {
+    < 1024 => '$kib KiB',
+    _ when kib % 1024 == 0 => '${kib ~/ 1024} MiB',
+    _ => '${formatDecimal(kib / 1024, 1)} MiB',
+  };
+  return [
+    if (cache.l1d != null || cache.l1i != null)
+      'L1 ${[?cache.l1d, ?cache.l1i].map(size).join(' + ')}',
+    if (cache.l2 case final kib?) 'L2 ${size(kib)}',
+    if (cache.l3 case final kib?) 'L3 ${size(kib)}',
+  ].join(' · ');
+}
+
+/// The machine in full: the server's versions, then its CPU, board and what
+/// it offers VMs.
+class _HardwarePanel extends StatelessWidget {
+  const _HardwarePanel({required this.dashboard, required this.hardware});
+
+  final Dashboard dashboard;
+  final Hardware? hardware;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final d = Design.of(context);
+    final l10n = context.l10n;
+    final hardware = this.hardware;
+    final version = hardware?.unraidVersion ?? dashboard.array?.version;
+    final machine = [?hardware?.systemVendor, ?hardware?.systemName].join(' ');
+    final board = [?hardware?.boardVendor, ?hardware?.boardName].join(' ');
+    final bios = [?hardware?.biosVersion, ?hardware?.biosDate].join(' · ');
+    String ghz(int mhz) => formatDecimal(mhz / 1000, 2);
+    final clock = switch ((hardware?.cpuMinMhz, hardware?.cpuMaxMhz)) {
+      (final min?, final max?) => '${ghz(min)} – ${ghz(max)} GHz',
+      (null, final max?) => '${ghz(max)} GHz',
+      _ => null,
+    };
+    final caches = hardware == null ? '' : _caches(hardware.cache);
+    // Only an agent that reads them says whether IOMMU is on.
+    final knowsVirtualization = hardware?.iommu != null;
+    return _Section(
+      title: l10n.sectionHardware,
+      icon: Icons.developer_board_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (version != null) _Fact(l10n.unraidVersionLabel, version),
+          if (hardware?.kernel case final kernel?) _Fact(l10n.kernel, kernel),
+          if (dashboard.capabilities.agentVersion.isNotEmpty)
+            _Fact(l10n.agentLabel, dashboard.capabilities.agentVersion),
+          if (machine.isNotEmpty) _Fact(l10n.machineLabel, machine),
+          if (board.isNotEmpty) _Fact(l10n.motherboard, board),
+          if (bios.isNotEmpty) _Fact(l10n.bios, bios),
+          if (hardware != null) ...[
+            const SizedBox(height: 8),
+            Text(l10n.cpu, style: d.heading(p)),
+            const SizedBox(height: 2),
+            if (hardware.cpuModel case final model?) _Fact(l10n.cpu, model),
+            if (hardware.cpuSockets > 1) _Fact(l10n.cpuSockets, '${hardware.cpuSockets}'),
+            _Fact(l10n.coresLabel, l10n.coresThreads(hardware.cpuCores, hardware.cpuThreads)),
+            if (clock != null) _Fact(l10n.clockRange, clock),
+            if (caches.isNotEmpty) _Fact(l10n.cpuCache, caches),
+            if (knowsVirtualization) ...[
+              _Fact(l10n.virtualizationLabel, hardware.virtualization ?? l10n.featureMissing),
+              _Fact(l10n.iommuLabel, hardware.iommu! ? l10n.featureOn : l10n.featureOff),
+            ],
+            if (hardware.memoryTotalBytes > 0)
+              _Fact(l10n.installedMemory, formatMemory(hardware.memoryTotalBytes)),
+            if (!knowsVirtualization)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(l10n.hardwareNeedsAgent, style: cardCaption(context)),
+              ),
           ],
         ],
       ),

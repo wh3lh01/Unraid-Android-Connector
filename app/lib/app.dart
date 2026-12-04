@@ -9,10 +9,13 @@ import 'features/disk_screen.dart';
 import 'features/format.dart';
 import 'features/docker_screens.dart';
 import 'features/full_dashboard.dart';
+import 'features/full_lists.dart';
+import 'features/full_screen.dart';
 import 'features/ui.dart';
 import 'features/lock_screen.dart';
 import 'features/notifications_screen.dart';
 import 'features/pair_screen.dart';
+import 'features/resources_tab.dart';
 import 'features/server_screen.dart';
 import 'features/servers_screen.dart';
 import 'features/vm_screens.dart';
@@ -42,10 +45,16 @@ class _UnraidAppState extends ConsumerState<UnraidApp> {
         routes: [
           GoRoute(
             path: 'full',
-            builder: (_, state) => FullDashboardScreen(
-              serverId: state.pathParameters['id']!,
-              openedByRotation: state.uri.queryParameters['rotated'] == '1',
-            ),
+            builder: (_, state) {
+              final id = state.pathParameters['id']!;
+              final rotated = state.uri.queryParameters['rotated'] == '1';
+              return switch (FullView.values.asNameMap()[state.uri.queryParameters['view']]) {
+                FullView.resources => ResourcesFullScreen(serverId: id, openedByRotation: rotated),
+                FullView.docker => DockerFullScreen(serverId: id, openedByRotation: rotated),
+                FullView.vms => VmsFullScreen(serverId: id, openedByRotation: rotated),
+                _ => FullDashboardScreen(serverId: id, openedByRotation: rotated),
+              };
+            },
           ),
           GoRoute(
             path: 'notifications',

@@ -151,6 +151,10 @@ Hardware sampleHardware() => Hardware.fromJson({
     'cores': 4,
     'threads': 8,
     'maxMhz': 4800,
+    'minMhz': 800,
+    'cacheKiB': {'l1d': 32, 'l1i': 32, 'l2': 256, 'l3': 16384},
+    'virtualization': 'VT-x',
+    'iommu': true,
     'coreThreads': [
       [0, 4],
       [1, 5],
@@ -158,6 +162,7 @@ Hardware sampleHardware() => Hardware.fromJson({
       [3, 7],
     ],
   },
+  'system': {'vendor': null, 'name': null},
   'board': {
     'vendor': 'ASUSTeK',
     'name': 'PRIME Z490-P',
@@ -752,6 +757,32 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.byTooltip('Sair da tela cheia'));
           await tester.pumpAndSettle();
+
+          // Each tab's own full screen fits lying down: phones wide and short,
+          // and a tablet.
+          for (final (tab, shown) in [
+            (Icons.speed_outlined, 'Intel Core i7-10700'),
+            (Icons.widgets_outlined, 'nginx-proxy'),
+            (Icons.computer_outlined, 'Home Server VM'),
+          ]) {
+            await tester.tap(find.byIcon(tab).last);
+            await tester.pumpAndSettle();
+            await tester.tap(find.byTooltip('Tela cheia'));
+            await tester.pumpAndSettle();
+            for (final size in [
+              const Size(2340, 1080),
+              const Size(1600, 720),
+              const Size(2560, 1600),
+            ]) {
+              tester.view.physicalSize = size;
+              await tester.pumpAndSettle();
+              expect(find.textContaining(shown), findsWidgets);
+            }
+            await tester.tap(find.byTooltip('Sair da tela cheia'));
+            await tester.pumpAndSettle();
+            tester.view.physicalSize = const Size(2340, 1080);
+            await tester.pumpAndSettle();
+          }
         });
       }
     }
@@ -784,6 +815,66 @@ void main() {
       await tester.pumpAndSettle();
       expect(screen, [true, false]);
       expect(find.byTooltip('Personalizar painel'), findsOneWidget);
+    });
+
+    testWidgets('each tab opens its own full screen, the resources with the machine in full', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(2340, 1080);
+      addTearDown(tester.view.reset);
+      await open(tester, dashboard: () => Stream.value(sampleDashboard()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Server 1'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.speed_outlined).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tela cheia'));
+      await tester.pumpAndSettle();
+      // The CPU, each thread, memory, the array, the machine and temperatures at once.
+      expect(find.text('CPU 0 · 4'), findsOneWidget);
+      expect(find.text('Cache ZFS'), findsOneWidget);
+      expect(find.text('3 discos'), findsOneWidget);
+      expect(find.text('Hardware'), findsOneWidget);
+      expect(find.text('Package id 0'), findsOneWidget);
+      // Details only this screen shows.
+      expect(find.text('0,80 – 4,80 GHz'), findsOneWidget);
+      expect(find.text('L1 32 KiB + 32 KiB · L2 256 KiB · L3 16 MiB'), findsOneWidget);
+      expect(find.text('VT-x'), findsOneWidget);
+      expect(find.text('Ativo'), findsOneWidget);
+      await tester.tap(find.byTooltip('Sair da tela cheia'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.widgets_outlined).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tela cheia'));
+      await tester.pumpAndSettle();
+      // Running ones as cards, the busiest first; the stopped one after them.
+      expect(find.text('2/3'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('nginx-proxy')).dx,
+        lessThan(tester.getTopLeft(find.text('plex')).dx),
+      );
+      expect(find.text('Parados (1)'), findsOneWidget);
+      expect(find.text('backup-job'), findsOneWidget);
+      await tester.tap(find.byTooltip('Sair da tela cheia'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.computer_outlined).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tela cheia'));
+      await tester.pumpAndSettle();
+      // On and paused ones as cards with their icons; the one switched off apart.
+      expect(find.text('1/3'), findsOneWidget);
+      expect(find.text('Home Server VM'), findsOneWidget);
+      expect(find.text("debian's lab"), findsOneWidget);
+      expect(find.text('Desligadas (1)'), findsOneWidget);
+      expect(find.text('ZorinOS'), findsOneWidget);
+      expect(find.text('4,0 GiB de 4,0 GiB'), findsOneWidget);
+      expect(find.byType(Image), findsWidgets);
+      await tester.tap(find.byTooltip('Sair da tela cheia'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Tela cheia'), findsOneWidget);
     });
 
     testWidgets('the full-screen board is arranged lying down, apart from the dashboard', (

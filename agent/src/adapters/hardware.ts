@@ -144,12 +144,67 @@ export interface Machine {
   readonly biosDate: string | null;
   /** The highest clock the CPU reaches, in MHz. */
   readonly cpuMaxMhz: number | null;
+  readonly cpuMinMhz: number | null;
+  /** The maker and model of the whole machine, as its firmware names them. */
+  readonly systemVendor: string | null;
+  readonly systemName: string | null;
+  /** The caches one core sees, in KiB; L3 is usually shared by all of them. */
+  readonly cacheKiB: CpuCaches;
+  /** An IOMMU is on, so devices can be passed through to VMs. */
+  readonly iommu: boolean;
 }
+
+export interface CpuCaches {
+  l1d: number | null;
+  l1i: number | null;
+  l2: number | null;
+  l3: number | null;
+}
+
+const CACHE_DIR = '/sys/devices/system/cpu/cpu0/cache';
+const UNITS: Record<string, number> = { K: 1, M: 1024, G: 1024 * 1024 };
+
+/** `32K`, `16384K` or `1M`, as sysfs writes cache sizes. */
+function kib(size: string | null): number | null {
+  const match = /^(\d+)([KMG])$/.exec(size ?? '');
+  return match ? Number(match[1]) * UNITS[match[2]!]! : null;
+}
+
+function cacheKey(level: string | null, type: string | null): keyof CpuCaches | null {
+  if (level === '1') return type === 'Data' ? 'l1d' : type === 'Instruction' ? 'l1i' : null;
+  return level === '2' ? 'l2' : level === '3' ? 'l3' : null;
+}
+
+async function readCaches(source: FileSource): Promise<CpuCaches> {
+  const caches: CpuCaches = { l1d: null, l1i: null, l2: null, l3: null };
+  const entries = await source.listDir(CACHE_DIR).catch(() => []);
+  await Promise.all(
+    entries
+      .filter((entry) => /^index\d{1,2}$/.test(entry))
+      .map(async (entry) => {
+        const [level, type, size] = await Promise.all(
+          ['level', 'type', 'size'].map((name) => maybe(source, `${CACHE_DIR}/${entry}/${name}`)),
+        );
+        const key = cacheKey(level ?? null, type ?? null);
+        if (key) caches[key] = kib(size ?? null);
+      }),
+  );
+  return caches;
+}
+
+const mhzOf = (khz: string | null) =>
+  khz && /^\d+$/.test(khz) ? Math.round(Number(khz) / 1000) : null;
+
+/** What a board's firmware writes when the maker filled nothing in. */
+const PLACEHOLDER =
+  /^(to be filled|default string|system (manufacturer|product name)|not (specified|applicable)|o\.?e\.?m)/i;
+
+const named = (value: string | null) => (value && !PLACEHOLDER.test(value) ? value : null);
 
 /** Never the serial numbers: only the files anyone on the server may read. */
 export async function readMachine(source: FileSource): Promise<Machine> {
-  const [hostname, kernel, boardVendor, boardName, biosVersion, biosDate, maxKhz] =
-    await Promise.all(
+  const [texts, cacheKiB, iommu] = await Promise.all([
+    Promise.all(
       [
         '/proc/sys/kernel/hostname',
         '/proc/sys/kernel/osrelease',
@@ -158,15 +213,31 @@ export async function readMachine(source: FileSource): Promise<Machine> {
         '/sys/class/dmi/id/bios_version',
         '/sys/class/dmi/id/bios_date',
         '/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq',
+        '/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_min_freq',
+        '/sys/class/dmi/id/sys_vendor',
+        '/sys/class/dmi/id/product_name',
       ].map((path) => maybe(source, path)),
-    );
+    ),
+    readCaches(source),
+    // One entry per IOMMU unit; none at all when it is off.
+    source.listDir('/sys/class/iommu').then(
+      (entries) => entries.length > 0,
+      () => false,
+    ),
+  ]);
+  const text = (index: number) => texts[index] ?? null;
   return {
-    hostname: hostname ?? null,
-    kernel: kernel ?? null,
-    boardVendor: boardVendor ?? null,
-    boardName: boardName ?? null,
-    biosVersion: biosVersion ?? null,
-    biosDate: biosDate ?? null,
-    cpuMaxMhz: maxKhz && /^\d+$/.test(maxKhz) ? Math.round(Number(maxKhz) / 1000) : null,
+    hostname: text(0),
+    kernel: text(1),
+    boardVendor: named(text(2)),
+    boardName: named(text(3)),
+    biosVersion: text(4),
+    biosDate: text(5),
+    cpuMaxMhz: mhzOf(text(6)),
+    cpuMinMhz: mhzOf(text(7)),
+    systemVendor: named(text(8)),
+    systemName: named(text(9)),
+    cacheKiB,
+    iommu,
   };
 }

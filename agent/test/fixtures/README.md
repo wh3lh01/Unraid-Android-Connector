@@ -37,7 +37,9 @@ Linux kernel and Unraid 7.2 write them; nothing here comes from the server:
 
 - `proc/cpuinfo` (an 8-thread, 4-core CPU), the extra `proc/meminfo` keys,
   `proc/spl/kstat/zfs/arcstats`, `sys/fs/cgroup/{docker,machine}/memory.stat`,
-  `sys/class/dmi/id/*` (no serial numbers) and `sys/class/hwmon/*`, with an
+  `sys/class/dmi/id/*` (no serial numbers; the machine's own name is the
+  placeholder ASUS boards ship), `sys/class/iommu/dmar0`, cpu0's caches and
+  clocks under `sys/devices/system/cpu/cpu0`, and `sys/class/hwmon/*`, with an
   NVMe sensor (left out: disks report through emhttp) and an unconnected
   input reading -128 °C.
 - `tmp/notifications/{unread,archive}/*.notify` and the `[notify]` path in

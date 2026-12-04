@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { createFileSource, type FileSource } from '../src/adapters/file-source.ts';
-import { findSensors, readTemperatures } from '../src/adapters/hardware.ts';
+import { findSensors, readMachine, readTemperatures } from '../src/adapters/hardware.ts';
 import { parseVmIcon } from '../src/adapters/libvirt.ts';
 import { createNotificationReader, parseNotification } from '../src/adapters/notifications.ts';
 import { readCpuInfo, readCpuTimes } from '../src/adapters/proc.ts';
@@ -36,6 +36,7 @@ describe('cpu', () => {
         [3, 7],
       ],
       sockets: 1,
+      virtualization: 'VT-x',
     });
   });
 
@@ -115,6 +116,10 @@ describe('hardware http', () => {
         cores: 4,
         threads: 8,
         maxMhz: 4800,
+        minMhz: 800,
+        cacheKiB: { l1d: 32, l1i: 32, l2: 256, l3: 16384 },
+        virtualization: 'VT-x',
+        iommu: true,
         coreThreads: [
           [0, 4],
           [1, 5],
@@ -122,6 +127,8 @@ describe('hardware http', () => {
           [3, 7],
         ],
       },
+      // The board names the machine with the placeholder it shipped with.
+      system: { vendor: null, name: null },
       board: {
         vendor: 'ASUSTeK COMPUTER INC.',
         name: 'PRIME Z490-P',
@@ -130,6 +137,25 @@ describe('hardware http', () => {
       },
       memory: { totalBytes: 131817372 * 1024 },
     });
+  });
+});
+
+describe('hardware details', () => {
+  test('caches, virtualization and IOMMU are left out where the server has none', async () => {
+    const bare: FileSource = {
+      ...fixtures,
+      listDir: () => Promise.reject(new Error('ENOENT')),
+      readText: async (path) => {
+        const text = await fixtures.readText(path);
+        return path === '/proc/cpuinfo' ? text.replace(/^flags.*$/gm, 'flags\t\t: fpu sse') : text;
+      },
+    };
+    const machine = await readMachine(bare);
+    expect(machine.cacheKiB).toEqual({ l1d: null, l1i: null, l2: null, l3: null });
+    expect(machine.iommu).toBe(false);
+    expect((await readCpuInfo(bare)).virtualization).toBeNull();
+    const amd = { ...fixtures, readText: async () => 'processor\t: 0\nflags\t\t: fpu svm lm\n' };
+    expect((await readCpuInfo(amd)).virtualization).toBe('AMD-V');
   });
 });
 

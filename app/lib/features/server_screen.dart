@@ -20,10 +20,11 @@ import 'resources_tab.dart';
 import 'vm_screens.dart';
 import 'error_text.dart';
 import 'format.dart';
+import 'full_screen.dart';
 import 'ui.dart';
 
 /// The server's tabs. Only the open tab is built, so only its live channel runs.
-/// Turning the phone sideways opens the full-screen dashboard.
+/// Turning the phone sideways opens the open tab's full screen.
 class ServerScreen extends ConsumerStatefulWidget {
   const ServerScreen({required this.id, this.initialTab = 0, super.key});
 
@@ -49,7 +50,7 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
     _orientation = orientation;
     if (!turnedSideways || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.push('/servers/$id/full?rotated=1');
+      if (mounted) context.push('/servers/$id/full?view=${fullViewForTab(_tab).name}&rotated=1');
     });
   }
 
@@ -67,8 +68,9 @@ class _ServerScreenState extends ConsumerState<ServerScreen> {
         actions: [
           NotificationBell(serverId: id),
           IconButton(
-            tooltip: l10n.fullDashboard,
-            onPressed: () => context.push('/servers/$id/full'),
+            // Each tab has its own, lying down.
+            tooltip: _tab == 0 ? l10n.fullDashboard : l10n.fullScreen,
+            onPressed: () => context.push('/servers/$id/full?view=${fullViewForTab(_tab).name}'),
             icon: const Icon(Icons.fullscreen),
           ),
           if (_tab == 0)

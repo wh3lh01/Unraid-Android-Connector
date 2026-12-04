@@ -1,8 +1,4 @@
-import 'dart:async';
-
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/containers.dart';
@@ -11,7 +7,6 @@ import '../core/docker.dart';
 import '../core/monitoring.dart';
 import '../core/overview.dart';
 import '../core/preferences.dart';
-import '../core/screen.dart';
 import '../core/servers.dart';
 import '../core/vms.dart';
 import '../l10n/l10n.dart';
@@ -20,15 +15,13 @@ import 'card_bodies.dart';
 import 'disk_widgets.dart';
 import 'docker_screens.dart';
 import 'format.dart';
+import 'full_screen.dart';
 import 'server_screen.dart';
 import 'ui.dart';
 import 'vm_screens.dart';
 
 /// The server at a glance, filling the screen and keeping it on: system, array,
 /// containers, VMs and disks over one live channel.
-///
-/// Opened with the button it turns the screen sideways; opened by turning the
-/// phone it closes when the phone is turned upright again.
 class FullDashboardScreen extends ConsumerStatefulWidget {
   const FullDashboardScreen({required this.serverId, this.openedByRotation = false, super.key});
 
@@ -40,154 +33,36 @@ class FullDashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _FullDashboardScreenState extends ConsumerState<FullDashboardScreen> {
-  Timer? _clock;
-  var _now = DateTime.now();
-  var _leaving = false;
   var _editing = false;
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
-    if (!widget.openedByRotation) {
-      unawaited(
-        SystemChrome.setPreferredOrientations([
-          DeviceOrientation.landscapeLeft,
-          DeviceOrientation.landscapeRight,
-        ]),
-      );
-    }
-    unawaited(ScreenAwake.keepOn(true));
-    _clock = Timer.periodic(const Duration(seconds: 10), (_) {
-      setState(() => _now = DateTime.now());
-    });
-  }
-
-  @override
-  void dispose() {
-    _clock?.cancel();
-    unawaited(ScreenAwake.keepOn(false));
-    unawaited(SystemChrome.setPreferredOrientations(const []));
-    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
-    super.dispose();
-  }
-
-  void _close() {
-    if (_leaving) return;
-    _leaving = true;
-    if (context.canPop()) context.pop();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (widget.openedByRotation && MediaQuery.orientationOf(context) == Orientation.portrait) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _close();
-      });
-    }
     final l10n = context.l10n;
     final id = widget.serverId;
     final server = ref.watch(serverProvider(id));
     final overview = ref.watch(overviewProvider(id));
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Header(
-                name: server?.name ?? '',
-                overview: overview.value,
-                now: _now,
-                onClose: _close,
-                editing: _editing,
-                onEdit: server == null
-                    ? null
-                    : () {
-                        Design.of(context).tick();
-                        setState(() => _editing = !_editing);
-                      },
-              ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: server == null
-                    ? Center(child: Text(l10n.serverRemoved))
-                    : liveBody(
-                        overview,
-                        onRetry: () => ref.invalidate(overviewProvider(id)),
-                        builder: (overview) => _Board(
-                          overview,
-                          ref.watch(systemHistoryProvider(id)),
-                          ref.watch(preferencesProvider).value ?? const Preferences(),
-                          editing: _editing,
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.name,
-    required this.overview,
-    required this.now,
-    required this.onClose,
-    required this.editing,
-    required this.onEdit,
-  });
-
-  final String name;
-  final Overview? overview;
-  final DateTime now;
-  final VoidCallback onClose;
-  final bool editing;
-
-  /// Null while there is nothing to arrange.
-  final VoidCallback? onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    final l10n = context.l10n;
-    final connected = overview?.connected ?? true;
+    final dashboard = overview.value?.dashboard;
     final details = [
-      if (overview?.dashboard.array?.version case final version?) 'Unraid $version',
-      if (overview?.dashboard.system case final system?) l10n.uptime(formatDuration(system.uptime)),
+      if (dashboard?.array?.version case final version?) 'Unraid $version',
+      if (dashboard?.system case final system?) l10n.uptime(formatDuration(system.uptime)),
     ].join(' · ');
-    return Row(
-      children: [
-        StatusDot(connected ? p.green : p.amber, size: 12),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-              ),
-              if (editing || details.isNotEmpty)
-                Text(
-                  editing ? l10n.customizeHint : details,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: p.muted),
-                ),
-            ],
-          ),
-        ),
-        if (editing) ...[
-          Consumer(
-            builder: (context, ref, _) => IconButton(
+    void toggleEditing() {
+      Design.of(context).tick();
+      setState(() => _editing = !_editing);
+    }
+
+    return FullScreenFrame(
+      openedByRotation: widget.openedByRotation,
+      header: (context, now, close) => FullScreenHeader(
+        title: server?.name ?? '',
+        details: _editing ? l10n.customizeHint : details,
+        connected: overview.value?.connected ?? true,
+        now: now,
+        onClose: close,
+        showClock: !_editing,
+        actions: [
+          if (_editing) ...[
+            IconButton(
               tooltip: l10n.resetLayout,
               onPressed: () {
                 Design.of(context).tick();
@@ -195,46 +70,31 @@ class _Header extends StatelessWidget {
               },
               icon: const Icon(Icons.restart_alt),
             ),
-          ),
-          const SizedBox(width: 6),
-          FilledButton(onPressed: onEdit, child: Text(l10n.done)),
-        ] else ...[
-          // Shrinks before the row would overflow on a narrow screen.
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Row(
-                children: [
-                  Pill(connected ? l10n.live : l10n.offline, color: connected ? p.green : p.amber),
-                  const SizedBox(width: 14),
-                  Text(
-                    formatClock(now),
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: tabular,
-                    ),
-                  ),
-                ],
+            const SizedBox(width: 6),
+            FilledButton(onPressed: toggleEditing, child: Text(l10n.done)),
+          ] else ...[
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: l10n.customize,
+              onPressed: server == null ? null : toggleEditing,
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.dashboard_customize_outlined),
+            ),
+          ],
+        ],
+      ),
+      body: server == null
+          ? Center(child: Text(l10n.serverRemoved))
+          : liveBody(
+              overview,
+              onRetry: () => ref.invalidate(overviewProvider(id)),
+              builder: (overview) => _Board(
+                overview,
+                ref.watch(systemHistoryProvider(id)),
+                ref.watch(preferencesProvider).value ?? const Preferences(),
+                editing: _editing,
               ),
             ),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            tooltip: l10n.customize,
-            onPressed: onEdit,
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.dashboard_customize_outlined),
-          ),
-        ],
-        IconButton(
-          tooltip: l10n.closeFullDashboard,
-          onPressed: onClose,
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.fullscreen_exit),
-        ),
-      ],
     );
   }
 }

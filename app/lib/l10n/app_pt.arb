@@ -307,5 +307,22 @@
   "sensorBoard": "Placa-mãe",
   "sensorGpu": "GPU",
   "sensorOther": "Outros",
-  "resourcesNeedAgent": "Alguns detalhes precisam do agente 0.9 ou mais novo no servidor."
+  "resourcesNeedAgent": "Alguns detalhes precisam do agente 0.9 ou mais novo no servidor.",
+  "fullScreen": "Tela cheia",
+  "sectionHardware": "Hardware",
+  "machineLabel": "Máquina",
+  "cpuSockets": "Soquetes",
+  "cpuCache": "Cache",
+  "clockRange": "Faixa de clock",
+  "virtualizationLabel": "Virtualização",
+  "iommuLabel": "IOMMU (passthrough)",
+  "featureOn": "Ativo",
+  "featureOff": "Desativado",
+  "featureMissing": "Sem suporte",
+  "installedMemory": "Memória",
+  "hardwareNeedsAgent": "Mais detalhes de hardware precisam do agente 0.10 ou mais novo no servidor.",
+  "dockerMemoryTotal": "Memória em uso",
+  "diskIo": "Disco",
+  "vmMemoryInUse": "{used} de {total}",
+  "coresLabel": "Núcleos"
 }

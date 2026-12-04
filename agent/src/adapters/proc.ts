@@ -105,6 +105,8 @@ export interface CpuInfo {
   /** Logical CPU numbers per physical core, so siblings show side by side. */
   readonly coreThreads: readonly (readonly number[])[];
   readonly sockets: number;
+  /** Hardware virtualization the CPU offers, from its flags. */
+  readonly virtualization: 'VT-x' | 'AMD-V' | null;
 }
 
 export async function readCpuInfo(source: FileSource): Promise<CpuInfo> {
@@ -113,11 +115,13 @@ export async function readCpuInfo(source: FileSource): Promise<CpuInfo> {
   const clocks: number[] = [];
   const cores = new Map<string, number[]>();
   const sockets = new Set<string>();
+  let flags = '';
   for (const block of text.split(/\n\s*\n/)) {
     const field = (key: string) => new RegExp(`^${key}\\s*:\\s*(.*)$`, 'm').exec(block)?.[1];
     const processor = field('processor');
     if (processor === undefined || !/^\d+$/.test(processor)) continue;
     model ??= field('model name')?.replace(/\s+/g, ' ').trim() || null;
+    flags ||= ` ${field('flags') ?? ''} `;
     const mhz = Number(field('cpu MHz'));
     if (Number.isFinite(mhz) && mhz > 0) clocks.push(mhz);
     const socket = field('physical id') ?? '0';
@@ -133,6 +137,7 @@ export async function readCpuInfo(source: FileSource): Promise<CpuInfo> {
       : null,
     coreThreads: [...cores.values()].sort((a, b) => a[0]! - b[0]!),
     sockets: sockets.size,
+    virtualization: flags.includes(' vmx ') ? 'VT-x' : flags.includes(' svm ') ? 'AMD-V' : null,
   };
 }
 
