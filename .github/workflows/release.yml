@@ -33,8 +33,10 @@ jobs:
           version="${TAG#v}"
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "Bad tag $TAG"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          # Android needs a number that grows with every release.
-          echo "build=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          # Android needs a number that grows with every release, and an
+          # install never goes to a lower one. Builds made for testing before
+          # this numbering got up to 9, so releases start well above them.
+          echo "build=$((1000 + ${{ github.run_number }}))" >> "$GITHUB_OUTPUT"
 
       - name: Plugin
         run: |
