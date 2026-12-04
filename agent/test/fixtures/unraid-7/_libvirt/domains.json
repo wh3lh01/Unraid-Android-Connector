@@ -8,7 +8,8 @@
     "memoryKiB": 4194304,
     "cpuNs": 21625621015000,
     "cpuNsPerCall": 1000000000,
-    "metadata": "<vmtemplate xmlns=\"unraid\" name=\"Debian\" icon=\"debian.png\" os=\"debian\"/>"
+    "metadata": "<vmtemplate xmlns=\"unraid\" name=\"Debian\" icon=\"debian.png\" os=\"debian\"/>",
+    "metadataUri": "unraid"
   },
   {
     "uuid": "22222222-3333-4444-8555-666666666666",
@@ -19,7 +20,7 @@
     "memoryKiB": 8388608,
     "cpuNs": 0,
     "refuseStart": true,
-    "metadata": "<vmtemplate xmlns=\"unraid\" name=\"Windows 11\" icon=\"windows11.png\" os=\"windowstpm\"/>"
+    "metadata": "<vmtemplate name=\"Windows 11\" iconold=\"windows.png\" icon=\"windows11.png\" os=\"windowstpm\" webui=\"\" storage=\"default\"/>"
   },
   {
     "uuid": "33333333-4444-4555-8666-777777777777",
@@ -29,7 +30,7 @@
     "vcpus": 4,
     "memoryKiB": 2097152,
     "cpuNs": 5000000000,
-    "metadata": "<vmtemplate xmlns=\"unraid\" name=\"Linux\" icon=\"../../../etc/shadow.png\" os=\"linux\"/>"
+    "metadata": "<vmtemplate name=\"Linux\" icon=\"../../../etc/shadow.png\" os=\"linux\"/>"
   },
   {
     "uuid": "44444444-5555-4666-8777-888888888888",

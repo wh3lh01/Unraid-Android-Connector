@@ -116,7 +116,13 @@ const STATS_ARGS = ['--raw', '--state', '--cpu-total', '--balloon', '--vcpu'];
 /** An icon in the VM manager's folder: a plain file name, never a path. */
 export const VM_ICON = /^\w[\w .()+-]{0,100}\.(?:png|jpe?g)$/i;
 
-/** `<vmtemplate xmlns="unraid" name="Windows 11" icon="windows11.png" os="…"/>` */
+/**
+ * The namespace of Unraid's `<vmtemplate>` element: `http://unraid` from Unraid 7's
+ * VM manager, a bare `unraid` in VMs saved by older ones.
+ */
+const UNRAID_NAMESPACES = ['http://unraid', 'unraid'];
+
+/** `<vmtemplate name="Windows 11" iconold="windows.png" icon="windows11.png" os="…"/>` */
 export function parseVmIcon(text: string): string | null {
   const icon = /\bicon=(["'])([^"'<>]*)\1/.exec(text)?.[2];
   return icon && VM_ICON.test(icon) ? icon : null;
@@ -132,11 +138,18 @@ function vmIcon(virsh: Virsh, uuid: string): Promise<string | null> {
   const at = Date.now();
   const known = kept.get(uuid);
   if (known && at - known.at < ICON_KEEP_MS) return known.icon;
-  // A VM made outside the VM manager has no such element: virsh exits 1.
-  const icon = virsh.run(['metadata', '--domain', uuid, '--uri', 'unraid'], READ_TIMEOUT_MS).then(
-    (result) => (result.exitCode === 0 ? parseVmIcon(result.stdout) : null),
-    () => null,
-  );
+  const icon = (async () => {
+    for (const uri of UNRAID_NAMESPACES) {
+      // A VM made outside the VM manager has no such element: virsh exits 1,
+      // or prints nothing when it was saved under the other namespace.
+      const result = await virsh
+        .run(['metadata', '--domain', uuid, '--uri', uri], READ_TIMEOUT_MS)
+        .catch(() => null);
+      const found = result?.exitCode === 0 ? parseVmIcon(result.stdout) : null;
+      if (found) return found;
+    }
+    return null;
+  })();
   kept.set(uuid, { at, icon });
   return icon;
 }

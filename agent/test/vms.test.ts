@@ -102,6 +102,20 @@ describe('vms', () => {
     ]);
   });
 
+  test("icons: Unraid 7's namespace first, then the one older VMs were saved under", async () => {
+    const virsh = recordingVirsh();
+    await listVms(virsh);
+    const asked = (uuid: string) =>
+      virsh.calls.filter((args) => args[0] === 'metadata' && args[2] === uuid).map((a) => a[4]);
+    // Unraid 7 prints nothing and exits 0 for the wrong one, so both are tried.
+    expect(asked(GAMING)).toEqual(['http://unraid']);
+    expect(asked(HOME)).toEqual(['http://unraid', 'unraid']);
+    expect(asked(ZORIN)).toEqual(['http://unraid', 'unraid']);
+    // Asked again only after a while.
+    await listVms(virsh);
+    expect(asked(GAMING)).toEqual(['http://unraid']);
+  });
+
   test('libvirt not running is "unavailable"', async () => {
     await expect(listVms(createFixtureVirsh(tmpdir()))).rejects.toThrow(/exited 1/);
   });

@@ -45,4 +45,5 @@ Linux kernel and Unraid 7.2 write them; nothing here comes from the server:
   another site, which is never served.
 - `usr/local/emhttp/plugins/dynamix.vm.manager/templates/images/*.png` and a
   `metadata` field per domain in `_libvirt/domains.json`: what
-  `virsh metadata --uri unraid` prints. One names a path, which is refused.
+  `virsh metadata --uri http://unraid` prints (Unraid 7), or `--uri unraid`
+  where `metadataUri` says so (older VMs). One names a path, which is refused.
